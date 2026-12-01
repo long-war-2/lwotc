@@ -1370,6 +1370,23 @@ protected function ResetJobIncomePools(XComGameState NewGameState)
 	}
 }
 
+//#############################################################################################
+//----------------   UPDATE   -----------------------------------------------------------------
+//#############################################################################################
+
+// THIS FUNCTION SHOULD RETURN TRUE IN ALL THE SAME CASES AS Update
+function bool ShouldUpdate()
+{
+	if (class'X2StrategyGameRulesetDataStructures'.static.LessThan(NextUpdateTime, GetCurrentTime()))
+	{
+		return true;
+	}
+
+	return false;
+}
+
+// IF ADDING NEW CASES WHERE bUpdated = true, UPDATE FUNCTION ShouldUpdate ABOVE
+//---------------------------------------------------------------------------------------
 function bool Update(XComGameState NewGameState, optional out array<LWRebelJobTemplate> JobsPendingVisualization)
 {
 	local XComGameState_WorldRegion WorldRegion;
@@ -1378,11 +1395,11 @@ function bool Update(XComGameState NewGameState, optional out array<LWRebelJobTe
 	local XGParamTag ParamTag;
 	local UIStrategyMap StrategyMap;
 	local XGGeoscape Geoscape;
-
-	WorldRegion = GetWorldRegionForOutpost();
+	local bool bUpdated;
 
 	if (class'X2StrategyGameRulesetDataStructures'.static.LessThan(NextUpdateTime, GetCurrentTime()))
 	{
+		WorldRegion = GetWorldRegionForOutpost();
 		if (WorldRegion.ResistanceLevel >= eResLevel_Contact)
 		{
 			UpdateJobIncomePools(NewGameState, JobsPendingVisualization);
@@ -1446,9 +1463,11 @@ function bool Update(XComGameState NewGameState, optional out array<LWRebelJobTe
 		// regions, otherwise when they do become contacted this update will fire on each update (which are very frequent),
 		// incrementing the next update time by 24 hours each time until it finally catches up to the current game time.
 		class'X2StrategyGameRulesetDataStructures'.static.AddDay(NextUpdateTime);
-		return true;
+
+		bUpdated = true;
 	}
-	return false;
+
+	return bUpdated;
 }
 
 //---------------------------------------------------------------------------------------
@@ -1460,35 +1479,41 @@ function UpdateGameBoard()
 	local LWRebelJobTemplate JobTemplate;
 	local array<LWRebelJobTemplate> JobsPendingVisualization;
 
-	History = `XCOMHISTORY;
-	NewGameState = class'XComGameStateContext_ChangeContainer'.static.CreateChangeState("Update Outpost");
-
-	OutpostState = XComGameState_LWOutpost(NewGameState.CreateStateObject(class'XComGameState_LWOutpost', ObjectID));
-	NewGameState.AddStateObject(OutpostState);
-
-	if (!OutpostState.Update(NewGameState, JobsPendingVisualization))
+	if(ShouldUpdate())
 	{
-		NewGameState.PurgeGameStateForObjectID(OutpostState.ObjectID);
-	}
+		History = `XCOMHISTORY;
+		NewGameState = class'XComGameStateContext_ChangeContainer'.static.CreateChangeState("Update Outpost");
 
-	if (NewGameState.GetNumGameStateObjects() > 0)
-	{
-		`XCOMGAME.GameRuleset.SubmitGameState(NewGameState);
-	}
-	else
-	{
-		// Nobody should've fired any income events if we have nothing in our state.
-		`assert(JobsPendingVisualization.Length == 0);
-		History.CleanupPendingGameState(NewGameState);
-	}
+		OutpostState = XComGameState_LWOutpost(NewGameState.CreateStateObject(class'XComGameState_LWOutpost', ObjectID));
+		NewGameState.AddStateObject(OutpostState);
 
-	foreach JobsPendingVisualization(JobTemplate)
-	{
-		if (JobTemplate.IncomeEventVisualizationFn != none)
+		if (!OutpostState.Update(NewGameState, JobsPendingVisualization))
 		{
-			JobTemplate.IncomeEventVisualizationFn(self, JobTemplate);
+			`LWTRACE(self @ GetFuncName() @ "ShouldUpdate() returned true but Update() false");
+			NewGameState.PurgeGameStateForObjectID(OutpostState.ObjectID);
+		}
+
+		if (NewGameState.GetNumGameStateObjects() > 0)
+		{
+			`XCOMGAME.GameRuleset.SubmitGameState(NewGameState);
+		}
+		else
+		{
+			// Nobody should've fired any income events if we have nothing in our state.
+			`assert(JobsPendingVisualization.Length == 0);
+			History.CleanupPendingGameState(NewGameState);
+		}
+
+		foreach JobsPendingVisualization(JobTemplate)
+		{
+			if (JobTemplate.IncomeEventVisualizationFn != none)
+			{
+				JobTemplate.IncomeEventVisualizationFn(self, JobTemplate);
+			}
 		}
 	}
+
+
 }
 
 function XComGameState_WorldRegion GetWorldRegionForOutpost()

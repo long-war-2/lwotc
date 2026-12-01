@@ -30,20 +30,22 @@ function bool IsDarkEventActive(name DarkEventName)
 	local XComGameStateHistory History;
 	local XComGameState_HeadquartersAlien AlienHQ;
 	local XComGameState_DarkEvent DarkEventState;
+	local StateObjectReference DarkEventReference;
 	
 	History = `XCOMHISTORY;
 	AlienHQ = XComGameState_HeadquartersAlien(History.GetSingleGameStateObjectForClass(class'XComGameState_HeadquartersAlien'));
-	foreach History.IterateByClassType(class'XComGameState_DarkEvent', DarkEventState)
+
+	foreach AlienHQ.ActiveDarkEvents(DarkEventReference)
 	{
-		if(DarkEventState.GetMyTemplateName() == DarkEventName)
+		DarkEventState = XComGameState_DarkEvent(History.GetGameStateForObjectID(DarkEventReference.ObjectID));
+		if(DarkEventState != None)
 		{
-			if(AlienHQ.ActiveDarkEvents.Find('ObjectID', DarkEventState.ObjectID) != -1)
+			if(DarkEventState.GetMyTemplateName() == DarkEventName)
 			{
 				return true;
 			}
 		}
 	}
-	return false;
 }
 
 simulated function String GetDebugName()
