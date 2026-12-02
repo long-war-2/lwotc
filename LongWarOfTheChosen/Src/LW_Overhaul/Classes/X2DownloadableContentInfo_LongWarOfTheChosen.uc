@@ -302,6 +302,7 @@ static event OnPostTemplatesCreated()
 	class'X2Ability_PerkPackAbilitySet2'.static.AddEffectsToGrenades();
 	class'XComGameState_LWToolboxOptions'.static.UpdateRewardSoldierTemplates();
 	EditPlantBombAbility();
+	class'X2LWMoveThenActFix'.static.PatchTemplates();
 }
 
 // Borrowed from Xynamek / Prototype Armory code
@@ -5276,31 +5277,16 @@ static function bool AbilityTagExpandHandler(string InString, out string OutStri
 			}
 			return true;
 		case 'TRIGGER_BSC_AIM_BONUS':
-			XComHQ = XComGameState_HeadquartersXCom(`XCOMHISTORY.GetSingleGameStateObjectForClass(class'XComGameState_HeadquartersXCom', true));
-			if (XComHQ != none) {
-				Outstring = string(round((class'X2Ability_LW_GearAbilities'.default.TRIGGER_BSC_AIM_BONUS + (XComHQ.bEmpoweredUpgrades ? class'X2Ability_LW_GearAbilities'.default.TRIGGER_EMPOWER_BONUS : 0)) 
-				* (1.0f - class'X2AbilityToHitCalc_StandardAim'.default.REACTION_FINALMOD)));
-			} else {
-				Outstring = string(class'X2Ability_LW_GearAbilities'.default.TRIGGER_BSC_AIM_BONUS);
-			}
+			OutString = string(class'X2Ability_LW_GearAbilities'.default.TRIGGER_BSC_AIM_BONUS
+				+ (class'X2Item_DefaultUpgrades'.static.AreUpgradesEmpowered() ? class'X2Ability_LW_GearAbilities'.default.TRIGGER_EMPOWER_BONUS : 0));
 			return true;
 		case 'TRIGGER_ADV_AIM_BONUS':
-			XComHQ = XComGameState_HeadquartersXCom(`XCOMHISTORY.GetSingleGameStateObjectForClass(class'XComGameState_HeadquartersXCom', true));
-			if (XComHQ != none) {
-				Outstring = string(round((class'X2Ability_LW_GearAbilities'.default.TRIGGER_ADV_AIM_BONUS + (XComHQ.bEmpoweredUpgrades ? class'X2Ability_LW_GearAbilities'.default.TRIGGER_EMPOWER_BONUS : 0)) 
-				* (1.0f - class'X2AbilityToHitCalc_StandardAim'.default.REACTION_FINALMOD)));
-			} else {
-				Outstring = string(class'X2Ability_LW_GearAbilities'.default.TRIGGER_ADV_AIM_BONUS);
-			}
+			OutString = string(class'X2Ability_LW_GearAbilities'.default.TRIGGER_ADV_AIM_BONUS
+				+ (class'X2Item_DefaultUpgrades'.static.AreUpgradesEmpowered() ? class'X2Ability_LW_GearAbilities'.default.TRIGGER_EMPOWER_BONUS : 0));
 			return true;
 		case 'TRIGGER_SUP_AIM_BONUS':
-			XComHQ = XComGameState_HeadquartersXCom(`XCOMHISTORY.GetSingleGameStateObjectForClass(class'XComGameState_HeadquartersXCom', true));
-			if (XComHQ != none) {
-				Outstring = string(round((class'X2Ability_LW_GearAbilities'.default.TRIGGER_SUP_AIM_BONUS + (XComHQ.bEmpoweredUpgrades ? class'X2Ability_LW_GearAbilities'.default.TRIGGER_EMPOWER_BONUS : 0)) 
-				* (1.0f - class'X2AbilityToHitCalc_StandardAim'.default.REACTION_FINALMOD)));
-			} else {
-				Outstring = string(class'X2Ability_LW_GearAbilities'.default.TRIGGER_SUP_AIM_BONUS);
-			}
+			OutString = string(class'X2Ability_LW_GearAbilities'.default.TRIGGER_SUP_AIM_BONUS
+				+ (class'X2Item_DefaultUpgrades'.static.AreUpgradesEmpowered() ? class'X2Ability_LW_GearAbilities'.default.TRIGGER_EMPOWER_BONUS : 0));
 			return true;
 		case 'STOCK_BSC_SW_AIM_BONUS':
 			XComHQ = XComGameState_HeadquartersXCom(`XCOMHISTORY.GetSingleGameStateObjectForClass(class'XComGameState_HeadquartersXCom', true));
@@ -5512,6 +5498,8 @@ static function bool AbilityTagExpandHandler_CH(string InString, out string OutS
 	local XComGameState_Effect EffectState;
 	local XComGameState_Unit UnitState;
 	local X2AbilityTemplate AbilityTemplate;
+	local X2WeaponUpgradeTemplate UpgradeTemplate;
+	//local XComGameState NewGameState;
 	local int ImpactCompensationStacks;
 	local int k;
 
@@ -5624,6 +5612,15 @@ static function bool AbilityTagExpandHandler_CH(string InString, out string OutS
 		OutString = string(GetExtraDamageValue(class'X2Item_LWGauntlet'.default.Gauntlet_Primary_CONVENTIONAL_EXTRADAMAGE, 'LWShredderRocket').Rupture);
 		OutString $= "/" $ GetExtraDamageValue(class'X2Item_LWGauntlet'.default.Gauntlet_Primary_MAG_EXTRADAMAGE, 'LWShredderRocket').Rupture;
 		OutString $= "/" $  GetExtraDamageValue(class'X2Item_LWGauntlet'.default.Gauntlet_Primary_BEAM_EXTRADAMAGE, 'LWShredderRocket').Rupture;
+		return true;
+	case 'SCOPE_LW_AIM_BONUS':
+	case 'TRIGGER_LW_AIM_BONUS':
+	case 'STOCK_LW_SW_AIM_BONUS':
+		UpgradeTemplate = X2WeaponUpgradeTemplate(ParseObj);
+		if (UpgradeTemplate != none && UpgradeTemplate.GetBonusAmountFn != none)
+		{
+			OutString = string(UpgradeTemplate.GetBonusAmountFn(UpgradeTemplate));
+		}
 		return true;
 	default:
 		return false;
@@ -8271,13 +8268,14 @@ exec function TedTest_ClearUnitInventories()
 	`GAMERULES.SubmitGameState(NewGameState);
 }
 
-// static function bool AddArmoryUIStatMarkups(const ECharStatType Stat, out int Result, const array<SoldierClassAbilityType> SoldierAbilities, const XComGameState_Unit UnitState)
-// {
-// 	if (Stat == eStat_Mobility)
-// 	{
-// 		Result = -1 * class'X2Effect_ItemWeight2'.static.GetItemWeightForUnit(UnitState);
-// 		return true;
-// 	}
+static function bool AddArmoryUIStatMarkups(const ECharStatType Stat, out int Result, const array<SoldierClassAbilityType> SoldierAbilities, const XComGameState_Unit UnitState)
+{
+	// Handles mobility penalty display for item weight
+	if (Stat == eStat_Mobility)
+	{
+		Result = -1 * class'X2Effect_ItemWeight2'.static.GetItemWeightForUnit(UnitState);
+		return true;
+	}
 
-// 	return false;
-// }
+	return false;
+}

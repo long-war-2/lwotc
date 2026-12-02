@@ -839,6 +839,7 @@ function ModifyGrenadeEffects(X2ItemTemplate Template, int Difficulty)
 	local X2GrenadeTemplate                             GrenadeTemplate;
 	local int k;
 	local X2Effect_Persistent                           Effect;
+	local X2Effect_ApplyWeaponDamage                    DamageEffect;
 	local X2Condition_UnitProperty	UnitCondition;
 	local X2Effect_PersistentStatChange DisorientedEffect;
 	GrenadeTemplate = X2GrenadeTemplate(Template);
@@ -923,6 +924,16 @@ function ModifyGrenadeEffects(X2ItemTemplate Template, int Difficulty)
 
 			GrenadeTemplate.ThrownGrenadeEffects.AddItem(DisorientedEffect);
 			GrenadeTemplate.LaunchedGrenadeEffects.AddItem(DisorientedEffect);
+
+			for (k = 0; k < GrenadeTemplate.ThrownGrenadeEffects.Length; k++)
+			{
+				DamageEffect = X2Effect_ApplyWeaponDamage (GrenadeTemplate.ThrownGrenadeEffects[k]);
+				if (DamageEffect != none)
+				{
+					DamageEffect.bExplosiveDamage = false;
+				}
+			}
+
 			break;
 
 		default:
@@ -1035,6 +1046,7 @@ function ModifyAbilitiesGeneral(X2AbilityTemplate Template, int Difficulty)
 	local X2AbilityMultiTarget_Cone			ConeMultiTarget;
 	local X2AbilityCooldown_AllInstances 	AllInstancesCooldown;
 	local X2Effect_LWCoveringFireIgnoreCover CoveringFireEffect;
+	local X2Effect_TracerRounds_LW			TracerRoundsEffect;
 
 	// WOTC TODO: Trying this out. Should be put somewhere more appropriate.
 	if (Template.DataName == 'ReflexShotModifier')
@@ -2058,6 +2070,25 @@ function ModifyAbilitiesGeneral(X2AbilityTemplate Template, int Difficulty)
 	if (Template.DataName == 'SkullOuch')
 	{
 		Template.BuildNewGameStateFn = SkullOuch_BuildGameState;
+	}
+
+	if (Template.DataName == 'TracerRounds')
+	{
+		for (k = Template.AbilityShooterEffects.length - 1; k >= 0; k--)
+		{
+			if (Template.AbilityShooterEffects[k].Class == class'X2Effect_TracerRounds')
+			{
+				`LWTrace("Patching Ability TracerRounds");
+				TracerRoundsEffect = new class'X2Effect_TracerRounds_LW'(Template.AbilityShooterEffects[k]);
+				TracerRoundsEffect.BuildPersistentEffect(1, true, false, false);
+				TracerRoundsEffect.SetDisplayInfo(ePerkBuff_Bonus, Template.LocFriendlyName, Template.GetMyHelpText(), Template.IconImage, false);
+				
+				TracerRoundsEffect.HoloTargetEffectNames.AddItem(class'X2Effect_LWHolotarget'.default.EffectName);
+				TracerRoundsEffect.HoloTargetEffectNames.AddItem(class'X2Effect_Holotarget'.default.EffectName);
+			
+				Template.AbilityShooterEffects[k] = TracerRoundsEffect;
+			}
+		}
 	}
 }
 
@@ -3483,8 +3514,8 @@ function ReconfigGear(X2ItemTemplate Template, int Difficulty)
 					if (ItemTable[i].Weight > 0)
 					{
 						EquipmentTemplate.Abilities.AddItem('SmallItemWeight');
-						// TODO: Move mobility penalty display from item weight to AddArmoryUIStatMarkups()
-						EquipmentTemplate.SetUIStatMarkup(class'XLocalizedData'.default.MobilityLabel, eStat_Mobility, -ItemTable[i].Weight, true);
+						// The mobility penalty display in soldier header has been moved to AddArmoryUIStatMarkups()
+						EquipmentTemplate.SetUIStatMarkup(class'XLocalizedData'.default.MobilityLabel,, -ItemTable[i].Weight, true);
 
 						//`LOG ("Adding Weight to" @ EquipmentTemplate.DataName);
 					}
@@ -3529,29 +3560,26 @@ function ReconfigGear(X2ItemTemplate Template, int Difficulty)
 		//specific alterations
 		if (WeaponUpgradeTemplate.DataName == 'AimUpgrade_Bsc')
 		{
-			WeaponUpgradeTemplate.AimBonus = 0;
-			//WeaponUpgradeTemplate.AimBonusNoCover = 0;
+			WeaponUpgradeTemplate.AimBonus = class'X2Ability_LW_GearAbilities'.default.SCOPE_BSC_AIM_BONUS;
 			WeaponUpgradeTemplate.AddHitChanceModifierFn = none;
-			WeaponUpgradeTemplate.GetBonusAmountFn = none;
-			WeaponUpgradeTemplate.BonusAbilities.length = 0;
+			WeaponUpgradeTemplate.GetBonusAmountFn = class'X2Item_DefaultWeaponMods_LW'.static.GetScopeAimBonusAmount;
+			WeaponUpgradeTemplate.BonusAbilities.Length = 0;
 			WeaponUpgradeTemplate.BonusAbilities.AddItem ('Scope_LW_Bsc_Ability');
 		}
 		if (WeaponUpgradeTemplate.DataName == 'AimUpgrade_Adv')
 		{
-			WeaponUpgradeTemplate.AimBonus = 0;
-			//WeaponUpgradeTemplate.AimBonusNoCover = 0;
+			WeaponUpgradeTemplate.AimBonus = class'X2Ability_LW_GearAbilities'.default.SCOPE_ADV_AIM_BONUS;
 			WeaponUpgradeTemplate.AddHitChanceModifierFn = none;
-			WeaponUpgradeTemplate.GetBonusAmountFn = none;
-			WeaponUpgradeTemplate.BonusAbilities.length = 0;
+			WeaponUpgradeTemplate.GetBonusAmountFn = class'X2Item_DefaultWeaponMods_LW'.static.GetScopeAimBonusAmount;
+			WeaponUpgradeTemplate.BonusAbilities.Length = 0;
 			WeaponUpgradeTemplate.BonusAbilities.AddItem ('Scope_LW_Adv_Ability');
 		}
 		if (WeaponUpgradeTemplate.DataName == 'AimUpgrade_Sup')
 		{
-			WeaponUpgradeTemplate.AimBonus = 0;
-			//WeaponUpgradeTemplate.AimBonusNoCover = 0;
+			WeaponUpgradeTemplate.AimBonus = class'X2Ability_LW_GearAbilities'.default.SCOPE_SUP_AIM_BONUS;
 			WeaponUpgradeTemplate.AddHitChanceModifierFn = none;
-			WeaponUpgradeTemplate.GetBonusAmountFn = none;
-			WeaponUpgradeTemplate.BonusAbilities.length = 0;
+			WeaponUpgradeTemplate.GetBonusAmountFn = class'X2Item_DefaultWeaponMods_LW'.static.GetScopeAimBonusAmount;
+			WeaponUpgradeTemplate.BonusAbilities.Length = 0;
 			WeaponUpgradeTemplate.BonusAbilities.AddItem ('Scope_LW_Sup_Ability');
 		}
 
@@ -3559,54 +3587,80 @@ function ReconfigGear(X2ItemTemplate Template, int Difficulty)
 		{
 			WeaponUpgradeTemplate.FreeFireChance = 0;
 			WeaponUpgradeTemplate.FreeFireCostFn = none;
-			WeaponUpgradeTemplate.GetBonusAmountFn = none;
-			WeaponUpgradeTemplate.BonusAbilities.length = 0;
+			WeaponUpgradeTemplate.AimBonus = class'X2Ability_LW_GearAbilities'.default.TRIGGER_BSC_AIM_BONUS;
+			WeaponUpgradeTemplate.GetBonusAmountFn = class'X2Item_DefaultWeaponMods_LW'.static.GetTriggerAimBonusAmount;
+			WeaponUpgradeTemplate.BonusAbilities.Length = 0;
 			WeaponUpgradeTemplate.BonusAbilities.AddItem ('Hair_Trigger_LW_Bsc_Ability');
 		}
 		if (WeaponUpgradeTemplate.DataName == 'FreeFireUpgrade_Adv')
 		{
 			WeaponUpgradeTemplate.FreeFireChance = 0;
 			WeaponUpgradeTemplate.FreeFireCostFn = none;
-			WeaponUpgradeTemplate.GetBonusAmountFn = none;
-			WeaponUpgradeTemplate.BonusAbilities.length = 0;
+			WeaponUpgradeTemplate.AimBonus = class'X2Ability_LW_GearAbilities'.default.TRIGGER_ADV_AIM_BONUS;
+			WeaponUpgradeTemplate.GetBonusAmountFn = class'X2Item_DefaultWeaponMods_LW'.static.GetTriggerAimBonusAmount;
+			WeaponUpgradeTemplate.BonusAbilities.Length = 0;
 			WeaponUpgradeTemplate.BonusAbilities.AddItem ('Hair_Trigger_LW_Adv_Ability');
 		}
 		if (WeaponUpgradeTemplate.DataName == 'FreeFireUpgrade_Sup')
 		{
 			WeaponUpgradeTemplate.FreeFireChance = 0;
 			WeaponUpgradeTemplate.FreeFireCostFn = none;
-			WeaponUpgradeTemplate.GetBonusAmountFn = none;
-			WeaponUpgradeTemplate.BonusAbilities.length = 0;
+			WeaponUpgradeTemplate.AimBonus = class'X2Ability_LW_GearAbilities'.default.TRIGGER_SUP_AIM_BONUS;
+			WeaponUpgradeTemplate.GetBonusAmountFn = class'X2Item_DefaultWeaponMods_LW'.static.GetTriggerAimBonusAmount;
+			WeaponUpgradeTemplate.BonusAbilities.Length = 0;
 			WeaponUpgradeTemplate.BonusAbilities.AddItem ('Hair_Trigger_LW_Sup_Ability');
 		}
 
 		if (WeaponUpgradeTemplate.DataName == 'MissDamageUpgrade_Bsc')
 		{
 			WeaponUpgradeTemplate.BonusDamage.Damage = 0;
-			WeaponUpgradeTemplate.GetBonusAmountFn = none;
-			WeaponUpgradeTemplate.BonusAbilities.length = 0;
+			WeaponUpgradeTemplate.BonusDamage.Tag = 'LW_DONT_USE';
+			WeaponUpgradeTemplate.AimBonus = class'X2Ability_LW_GearAbilities'.default.STOCK_BSC_SW_AIM_BONUS;
+			WeaponUpgradeTemplate.GetBonusAmountFn = class'X2Item_DefaultWeaponMods_LW'.static.GetStockBonusAmount;
+			WeaponUpgradeTemplate.BonusAbilities.Length = 0;
 			WeaponUpgradeTemplate.BonusAbilities.AddItem ('Stock_LW_Bsc_Ability');
 		}
 		if (WeaponUpgradeTemplate.DataName == 'MissDamageUpgrade_Adv')
 		{
 			WeaponUpgradeTemplate.BonusDamage.Damage = 0;
-			WeaponUpgradeTemplate.GetBonusAmountFn = none;
-			WeaponUpgradeTemplate.BonusAbilities.length = 0;
+			WeaponUpgradeTemplate.BonusDamage.Tag = 'LW_DONT_USE';
+			WeaponUpgradeTemplate.AimBonus = class'X2Ability_LW_GearAbilities'.default.STOCK_ADV_SW_AIM_BONUS;
+			WeaponUpgradeTemplate.GetBonusAmountFn = class'X2Item_DefaultWeaponMods_LW'.static.GetStockBonusAmount;
+			WeaponUpgradeTemplate.BonusAbilities.Length = 0;
 			WeaponUpgradeTemplate.BonusAbilities.AddItem ('Stock_LW_Adv_Ability');
 		}
 		if (WeaponUpgradeTemplate.DataName == 'MissDamageUpgrade_Sup')
 		{
 			WeaponUpgradeTemplate.BonusDamage.Damage = 0;
-			WeaponUpgradeTemplate.GetBonusAmountFn = none;
-			WeaponUpgradeTemplate.BonusAbilities.length = 0;
+			WeaponUpgradeTemplate.BonusDamage.Tag = 'LW_DONT_USE';
+			WeaponUpgradeTemplate.AimBonus = class'X2Ability_LW_GearAbilities'.default.STOCK_SUP_SW_AIM_BONUS;
+			WeaponUpgradeTemplate.GetBonusAmountFn = class'X2Item_DefaultWeaponMods_LW'.static.GetStockBonusAmount;
+			WeaponUpgradeTemplate.BonusAbilities.Length = 0;
 			WeaponUpgradeTemplate.BonusAbilities.AddItem ('Stock_LW_Sup_Ability');
 		}
 		
-		if (WeaponUpgradeTemplate.DataName == 'FreeKillUpgrade_Bsc' || WeaponUpgradeTemplate.DataName == 'FreeKillUpgrade_Adv' || WeaponUpgradeTemplate.DataName == 'FreeKillUpgrade_Sup')
+		if (WeaponUpgradeTemplate.DataName == 'FreeKillUpgrade_Bsc')
 		{
 			WeaponUpgradeTemplate.FreeKillChance = 0;
 			WeaponUpgradeTemplate.FreeKillFn = none;
-			WeaponUpgradeTemplate.GetBonusAmountFn = none;
+			WeaponUpgradeTemplate.AimBonus = class'X2Item_DefaultWeaponMods_LW'.default.BASIC_SUPPRESSOR_SOUND_REDUCTION_METERS;
+			WeaponUpgradeTemplate.GetBonusAmountFn = class'X2Item_DefaultWeaponMods_LW'.static.GetSuppressorBonusAmount;
+			//Abilities are caught elsewhere
+		}
+		if (WeaponUpgradeTemplate.DataName == 'FreeKillUpgrade_Adv')
+		{
+			WeaponUpgradeTemplate.FreeKillChance = 0;
+			WeaponUpgradeTemplate.FreeKillFn = none;
+			WeaponUpgradeTemplate.AimBonus = class'X2Item_DefaultWeaponMods_LW'.default.ADVANCED_SUPPRESSOR_SOUND_REDUCTION_METERS;
+			WeaponUpgradeTemplate.GetBonusAmountFn = class'X2Item_DefaultWeaponMods_LW'.static.GetSuppressorBonusAmount;
+			//Abilities are caught elsewhere
+		}
+		if (WeaponUpgradeTemplate.DataName == 'FreeKillUpgrade_Sup')
+		{
+			WeaponUpgradeTemplate.FreeKillChance = 0;
+			WeaponUpgradeTemplate.FreeKillFn = none;
+			WeaponUpgradeTemplate.AimBonus = class'X2Item_DefaultWeaponMods_LW'.default.ELITE_SUPPRESSOR_SOUND_REDUCTION_METERS;
+			WeaponUpgradeTemplate.GetBonusAmountFn = class'X2Item_DefaultWeaponMods_LW'.static.GetSuppressorBonusAmount;
 			//Abilities are caught elsewhere
 		}
 		//make them mutually exclusive

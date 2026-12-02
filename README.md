@@ -116,7 +116,7 @@ All contributions are welcome, but bug fixes are _extremely_ welcome!
 
 ### No AI Policy
 
-PRs that modify code and are recognizably made with an LLM/AI are not accepted.
+PRs that modify code and are authored using an LLM/AI are not accepted.
 
 ## Acknowledgements
 
