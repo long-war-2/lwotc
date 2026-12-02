@@ -366,62 +366,128 @@ function AddVigilance(optional XComGameState NewGameState, optional int Amount =
 	{
 		`LWTRACE ("Updating LastVigilanceUpdateTime for" @ GetOwningRegion().GetMyTemplateName());
 		UpdatedRegionalAIState.LastVigilanceUpdateTime = class'XComGameState_GeoscapeEntity'.static.GetCurrentTime();
+		UpdatedRegionalAIState.NextVigilanceDecayTime = GetNextVigilanceDecayTime();
 	}
 
 	if(bCreatingOwnGameState)
 	{
 		`XCOMGAME.GameRuleset.SubmitGameState(NewGameState);
 	}
-
 }
 
+function TDateTime GetNextVigilanceDecayTime()
+{
+	local TDateTime Result, CurrentTime;
+	local XComGameState_LWOutpost					OutPostState;
+	local int WorkingRebels, EmptySlots, SlotsDelta, HoursMod;
+
+	CurrentTime = class'XComGameState_GeoscapeEntity'.static.GetCurrentTime();
+
+	Result = CurrentTime;
+	class'X2StrategyGameRulesetDataStructures'.static.AddHours(Result, default.LOCAL_VIGILANCE_DECAY_RATE_HOURS);
+		
+	// modify by number of hidings / inactives. First count people on jobs. subtract that from the max who can be working in a haven (13)
+	HoursMod = 0;
+	OutPostState = `LWOUTPOSTMGR.GetOutpostForRegion(GetOwningRegion());
+	WorkingRebels = OutPostState.Rebels.Length - OutPostState.GetNumRebelsOnJob (class'LWRebelJob_DefaultJobSet'.const.HIDING_JOB);
+	EmptySlots = class'XComGameState_LWOutpost'.default.DEFAULT_OUTPOST_MAX_SIZE - WorkingRebels;
+	SlotsDelta = class'XComGameState_LWOutPost'.default.DEFAULT_OUTPOST_MAX_SIZE - default.BASELINE_OUTPOST_WORKERS_FOR_STD_VIG_DECAY - EmptySlots;
+	HoursMod = (float (SlotsDelta) / float (default.BASELINE_OUTPOST_WORKERS_FOR_STD_VIG_DECAY)) * default.MAX_VIG_DECAY_CHANGE_HOURS;
+	//`LWTRACE("Setting new HoursMod for this region" @ HoursMod @ EmptySlots @ SlotsDelta);
+	If (!default.BUSY_HAVENS_SLOW_VIGILANCE_DECAY && HoursMod > 0.0)
+	{
+		HoursMod = 0;
+	}
+	class'X2StrategyGameRulesetDataStructures'.static.AddHours(Result, HoursMod);
+
+	//`LWTRACE("Current Time:" @ class'X2StrategyGameRulesetDataStructures'.static.GetDateString(CurrentTime) @ class'X2StrategyGameRulesetDataStructures'.static.GetTimeString(CurrentTime));
+	//`LWTRACE("Next Vigilance Decay for" @ GetOwningRegion().GetMyTemplateName() @ "scheduled for" @ class'X2StrategyGameRulesetDataStructures'.static.GetDateString(Result) @ class'X2StrategyGameRulesetDataStructures'.static.GetTimeString(Result));
+
+	return Result;
+}
+
+//#############################################################################################
+//----------------   UPDATE   -----------------------------------------------------------------
+//#############################################################################################
+
+// THIS FUNCTION SHOULD RETURN TRUE IN ALL THE SAME CASES AS UpdateRegionalAI
+function bool ShouldUpdate()
+{
+	local TDateTime CurrentTime;
+	local ActivityCooldownTimer Cooldown;
+	local int i;
+
+	//handle vigilance decay
+	if (class'X2StrategyGameRulesetDataStructures'.static.GetMonth(LastVigilanceUpdateTime) < 1 || class'X2StrategyGameRulesetDataStructures'.static.GetMonth(LastVigilanceUpdateTime) > 12)
+	{
+		return true;
+	}
+
+	CurrentTime = class'XComGameState_GeoscapeEntity'.static.GetCurrentTime();
+
+	//handle local activity cooldowns
+	for(i = RegionalCooldowns.Length - 1; i >= 0; i--)
+	{
+		Cooldown = RegionalCooldowns[i];
+		if(class'X2StrategyGameRulesetDataStructures'.static.LessThan(Cooldown.CooldownDateTime, CurrentTime))
+		{
+			return true;
+		}
+	}
+
+	// Vigilance Decay
+	if (GetOwningRegion().HaveMadeContact() && LocalVigilanceLevel > 1)
+	{
+		if (class'X2StrategyGameRulesetDataStructures'.static.LessThan(NextVigilanceDecayTime, CurrentTime))
+		{
+			return true;
+		}
+	}
+
+	return false;
+}
+
+// IF ADDING NEW CASES WHERE bUpdated = true, UPDATE FUNCTION ShouldUpdate ABOVE
+//---------------------------------------------------------------------------------------
 //Updates RegionalAI based on regular time update
 function bool UpdateRegionalAI(XComGameState NewGameState)
 {
 	local TDateTime CurrentTime;
 	local ActivityCooldownTimer Cooldown;
-	local array<ActivityCooldownTimer> CooldownsToRemove;
 	local bool bUpdated;
-	local XComGameState_LWOutpost					OutPostState;
-	local int WorkingRebels, EmptySlots, SlotsDelta, HoursMod, OldLocalVigilanceLevel;
+	local int i, OldLocalVigilanceLevel;
+
+	CurrentTime = class'XComGameState_GeoscapeEntity'.static.GetCurrentTime();
 
 	//handle vigilance decay
-
 	//`LWTRACE ("Pretest" @ class'X2StrategyGameRulesetDataStructures'.static.GetDateString(LastVigilanceUpdateTime) @ class'X2StrategyGameRulesetDataStructures'.static.GetMonth (LastVigilanceUpdateTime));
 	// This is a fix for existing campaigns
 	if (class'X2StrategyGameRulesetDataStructures'.static.GetMonth(LastVigilanceUpdateTime) < 1 || class'X2StrategyGameRulesetDataStructures'.static.GetMonth(LastVigilanceUpdateTime) > 12)
 	{
 		`LOG ("Fixing bad LastVigilanceUpdateTime in" @ GetOwningRegion().GetMyTemplateName());
-		LastVigilanceUpdateTime = class'XComGameState_GeoscapeEntity'.static.GetCurrentTime();
+		LastVigilanceUpdateTime = CurrentTime;
 		//`LWTRACE (class'X2StrategyGameRulesetDataStructures'.static.GetDateString(LastVigilanceUpdateTime) @ class'X2StrategyGameRulesetDataStructures'.static.GetMonth (LastVigilanceUpdateTime));
 		bUpdated = true;
 	}
-	
+
+	//handle local activity cooldowns
+	for(i = RegionalCooldowns.Length - 1; i >= 0; i--)
+	{
+		Cooldown = RegionalCooldowns[i];
+		if(class'X2StrategyGameRulesetDataStructures'.static.LessThan(Cooldown.CooldownDateTime, CurrentTime))
+		{
+			RegionalCooldowns.Remove(i, 1);
+			bUpdated = true;
+		}
+	}
+
 	// Vigilance Decay
 	if (GetOwningRegion().HaveMadeContact() && LocalVigilanceLevel > 1)
 	{
-		CurrentTime = class'XComGameState_GeoscapeEntity'.static.GetCurrentTime();
-		NextVigilanceDecayTime = LastVigilanceUpdateTime;
-		class'X2StrategyGameRulesetDataStructures'.static.AddHours(NextVigilanceDecayTime, default.LOCAL_VIGILANCE_DECAY_RATE_HOURS);
-		
-		// modify by number of hidings / inactives. First count people on jobs. subtract that from the max who can be working in a haven (13)
-		HoursMod = 0;
-		OutPostState = `LWOUTPOSTMGR.GetOutpostForRegion(GetOwningRegion());
-		WorkingRebels = OutPostState.Rebels.Length - OutPostState.GetNumRebelsOnJob (class'LWRebelJob_DefaultJobSet'.const.HIDING_JOB);
-		EmptySlots = class'XComGameState_LWOutpost'.default.DEFAULT_OUTPOST_MAX_SIZE - WorkingRebels;
-		SlotsDelta = class'XComGameState_LWOutPost'.default.DEFAULT_OUTPOST_MAX_SIZE - default.BASELINE_OUTPOST_WORKERS_FOR_STD_VIG_DECAY - EmptySlots;
-		HoursMod = (float (SlotsDelta) / float (default.BASELINE_OUTPOST_WORKERS_FOR_STD_VIG_DECAY)) * default.MAX_VIG_DECAY_CHANGE_HOURS;
-		//`LWTRACE("Setting new HoursMod for this region" @ HoursMod @ EmptySlots @ SlotsDelta);
-		If (!default.BUSY_HAVENS_SLOW_VIGILANCE_DECAY && HoursMod > 0.0)
+		if (class'X2StrategyGameRulesetDataStructures'.static.LessThan(NextVigilanceDecayTime, CurrentTime))
 		{
-			HoursMod = 0;
-		}
-		class'X2StrategyGameRulesetDataStructures'.static.AddHours(NextVigilanceDecayTime, HoursMod);
+			NextVigilanceDecayTime = GetNextVigilanceDecayTime();
 
-		//`LWTRACE("Current Time:" @ class'X2StrategyGameRulesetDataStructures'.static.GetDateString(CurrentTime) @ class'X2StrategyGameRulesetDataStructures'.static.GetTimeString(CurrentTime));
-		//`LWTRACE("Next Vigilance Decay for" @ GetOwningRegion().GetMyTemplateName() @ "scheduled for" @ class'X2StrategyGameRulesetDataStructures'.static.GetDateString(NextVigilanceDecayTime) @ class'X2StrategyGameRulesetDataStructures'.static.GetTimeString(NextVigilanceDecayTime));
-		if (class'X2StrategyGameRulesetDataStructures'.static.LessThan(NextVigilanceDecayTime, class'XComGameState_GeoscapeEntity'.static.GetCurrentTime()))
-		{
 			OldLocalVigilanceLevel = LocalVigilanceLevel;
 
 			// Towers permanently piss off ADVENT outside of starting region
@@ -437,27 +503,12 @@ function bool UpdateRegionalAI(XComGameState NewGameState)
 			{
 				//`LWTRACE("PASS: Region " $ GetOwningRegion().GetMyTemplateName() $ " Vigilance Decay by 1.");
 				LastVigilanceUpdateTime = CurrentTime;
-				bUpdated = true;	
 			}
+
+			bUpdated = true;
 		}
 	}
 
-	//handle local activity cooldowns
-	foreach RegionalCooldowns(Cooldown)
-	{
-		if(class'X2StrategyGameRulesetDataStructures'.static.LessThan(Cooldown.CooldownDateTime, class'XComGameState_GeoscapeEntity'.static.GetCurrentTime()))
-		{
-			CooldownsToRemove.AddItem(Cooldown);
-		}
-	}
-	if(CooldownsToRemove.Length > 0)
-	{
-		foreach CooldownsToRemove(Cooldown)
-		{
-			RegionalCooldowns.RemoveItem(Cooldown);
-		}
-		bUpdated = true;
-	}
 	return bUpdated;
 }
 
