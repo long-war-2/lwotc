@@ -323,6 +323,7 @@ static function X2AbilityTemplate ThatsCloseEnough()
 	Template.AbilityToHitCalc = ToHit;
 	Template.AbilityTriggers.Length = 0;
 	AddMovementTrigger(Template);
+	AddAttackTrigger(Template);
 	Template.AbilityTargetConditions.AddItem(TargetWithinTiles(default.THATS_CLOSE_ENOUGH_TILE_RANGE));
 	AddPerTargetCooldown(Template, default.THATS_CLOSE_ENOUGH_PER_TARGET_COOLDOWN);
 
