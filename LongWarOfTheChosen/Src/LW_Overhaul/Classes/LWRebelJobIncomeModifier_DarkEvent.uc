@@ -46,6 +46,8 @@ function bool IsDarkEventActive(name DarkEventName)
 			}
 		}
 	}
+
+	return false;
 }
 
 simulated function String GetDebugName()
