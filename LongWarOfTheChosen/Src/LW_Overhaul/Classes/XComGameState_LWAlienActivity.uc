@@ -154,6 +154,12 @@ function bool ShouldUpdate()
 			return true;
 		}
 
+		// Update() returns early for removed activities, so there is nothing more to do
+		if (bRemoved)
+		{
+			return false;
+		}
+
 		CurrentTime = class'XComGameState_GeoscapeEntity'.static.GetCurrentTime();
 
 		//handle intermediate updates to an activity

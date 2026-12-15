@@ -366,7 +366,6 @@ function AddVigilance(optional XComGameState NewGameState, optional int Amount =
 	{
 		`LWTRACE ("Updating LastVigilanceUpdateTime for" @ GetOwningRegion().GetMyTemplateName());
 		UpdatedRegionalAIState.LastVigilanceUpdateTime = class'XComGameState_GeoscapeEntity'.static.GetCurrentTime();
-		UpdatedRegionalAIState.NextVigilanceDecayTime = GetNextVigilanceDecayTime();
 	}
 
 	if(bCreatingOwnGameState)
@@ -375,15 +374,17 @@ function AddVigilance(optional XComGameState NewGameState, optional int Amount =
 	}
 }
 
+// Computes when the next vigilance decay is due. Uses LastVigilanceUpdateTime and the
+// haven's current rebel job assignments, so that changing rebel jobs immediately affects the decay timer.
+// vigilance changes that bypass AddVigilance (initial setup, ModAPI events, cheats) don't leave a stale timer.
+
 function TDateTime GetNextVigilanceDecayTime()
 {
-	local TDateTime Result, CurrentTime;
+	local TDateTime Result;
 	local XComGameState_LWOutpost					OutPostState;
 	local int WorkingRebels, EmptySlots, SlotsDelta, HoursMod;
 
-	CurrentTime = class'XComGameState_GeoscapeEntity'.static.GetCurrentTime();
-
-	Result = CurrentTime;
+	Result = LastVigilanceUpdateTime;
 	class'X2StrategyGameRulesetDataStructures'.static.AddHours(Result, default.LOCAL_VIGILANCE_DECAY_RATE_HOURS);
 		
 	// modify by number of hidings / inactives. First count people on jobs. subtract that from the max who can be working in a haven (13)
@@ -400,7 +401,6 @@ function TDateTime GetNextVigilanceDecayTime()
 	}
 	class'X2StrategyGameRulesetDataStructures'.static.AddHours(Result, HoursMod);
 
-	//`LWTRACE("Current Time:" @ class'X2StrategyGameRulesetDataStructures'.static.GetDateString(CurrentTime) @ class'X2StrategyGameRulesetDataStructures'.static.GetTimeString(CurrentTime));
 	//`LWTRACE("Next Vigilance Decay for" @ GetOwningRegion().GetMyTemplateName() @ "scheduled for" @ class'X2StrategyGameRulesetDataStructures'.static.GetDateString(Result) @ class'X2StrategyGameRulesetDataStructures'.static.GetTimeString(Result));
 
 	return Result;
@@ -438,7 +438,7 @@ function bool ShouldUpdate()
 	// Vigilance Decay
 	if (GetOwningRegion().HaveMadeContact() && LocalVigilanceLevel > 1)
 	{
-		if (class'X2StrategyGameRulesetDataStructures'.static.LessThan(NextVigilanceDecayTime, CurrentTime))
+		if (class'X2StrategyGameRulesetDataStructures'.static.LessThan(GetNextVigilanceDecayTime(), CurrentTime))
 		{
 			return true;
 		}
@@ -484,10 +484,9 @@ function bool UpdateRegionalAI(XComGameState NewGameState)
 	// Vigilance Decay
 	if (GetOwningRegion().HaveMadeContact() && LocalVigilanceLevel > 1)
 	{
+		NextVigilanceDecayTime = GetNextVigilanceDecayTime();
 		if (class'X2StrategyGameRulesetDataStructures'.static.LessThan(NextVigilanceDecayTime, CurrentTime))
 		{
-			NextVigilanceDecayTime = GetNextVigilanceDecayTime();
-
 			OldLocalVigilanceLevel = LocalVigilanceLevel;
 
 			// Towers permanently piss off ADVENT outside of starting region
