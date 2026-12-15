@@ -1197,17 +1197,11 @@ private static function array<XComGameState_WorldRegion> GetRemainingRegionState
 }
 */
 
-// Taken from CI to better check geoscape things
+// DEPRECATED: use class'CHHelpers'.static.GeoscapeReadyForUpdate() instead.
+// Kept only so that other mods compiled against this function don't break.
 static function bool GeoscapeReadyForUpdate()
 {
-	local UIStrategyMap StrategyMap;
-
-	StrategyMap = `HQPRES.StrategyMap2D;
-
-	return
-		StrategyMap != none &&
-		StrategyMap.m_eUIState != eSMS_Flight &&
-		StrategyMap.Movie.Pres.ScreenStack.GetCurrentScreen() == StrategyMap;
+	return class'CHHelpers'.static.GeoscapeReadyForUpdate();
 }
 
 defaultproperties

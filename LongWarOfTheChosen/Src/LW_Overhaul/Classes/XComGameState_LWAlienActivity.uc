@@ -424,14 +424,14 @@ function UpdateGameBoard()
     local XGGeoscape Geoscape;
 
     //StrategyMap = `HQPRES.StrategyMap2D;
-    if (class'Helpers_LW'.static.GeoscapeReadyForUpdate())
+    if (class'CHHelpers'.static.GeoscapeReadyForUpdate())
     {
+		History = `XCOMHISTORY;
+
 		if(ShouldUpdate())
 		{
-			History = `XCOMHISTORY;
 			NewGameState = class'XComGameStateContext_ChangeContainer'.static.CreateChangeState("Update Alien Activities");
-			ActivityState = XComGameState_LWAlienActivity(NewGameState.CreateStateObject(class'XComGameState_LWAlienActivity', ObjectID));
-			NewGameState.AddStateObject(ActivityState);
+			ActivityState = XComGameState_LWAlienActivity(NewGameState.ModifyStateObject(class'XComGameState_LWAlienActivity', ObjectID));
 
 			if (!ActivityState.Update(NewGameState))
 			{
@@ -449,53 +449,54 @@ function UpdateGameBoard()
 				`XCOMGAME.GameRuleset.SubmitGameState(NewGameState);
 			else
 				History.CleanupPendingGameState(NewGameState);
+		}
 
-			// re-fetch the committed state; the pending copy may have been purged or removed
-			ActivityState = XComGameState_LWAlienActivity(History.GetGameStateForObjectID(ObjectID));
+		// Checked every tick, since popups can be requested outside of Update(),
+		// re-fetch the committed state since what happened in ShouldUpdate may be stale now
+		ActivityState = XComGameState_LWAlienActivity(History.GetGameStateForObjectID(ObjectID));
 
-			if (ActivityState != none)
+		if (ActivityState != none)
+		{
+			if (ActivityState.bNeedsAppearedPopup && !ActivityState.bRemoved)
 			{
-				if (ActivityState.bNeedsAppearedPopup && !ActivityState.bRemoved)
+				if(ActivityState.bMustLaunch)
 				{
-					if(ActivityState.bMustLaunch)
-					{
-						ActivityState.SpawnInfiltrationUI();
-					}
-					else
-					{
-						ActivityState.SpawnMissionPopup();
-					}
-					NewGameState = class'XComGameStateContext_ChangeContainer'.static.CreateChangeState("Toggle Mission Appeared Popup");
-					ActivityState = XComGameState_LWAlienActivity(NewGameState.ModifyStateObject(class'XComGameState_LWAlienActivity', ObjectID));
-					ActivityState.bNeedsAppearedPopup = false;
-					ActivityState.bMustLaunch = false;
-					`XEVENTMGR.TriggerEvent('NewMissionAppeared', , ActivityState, NewGameState);
-					`XCOMGAME.GameRuleset.SubmitGameState(NewGameState);
+					ActivityState.SpawnInfiltrationUI();
 				}
-				else if (ActivityState.bNeedsExpiryWarning && !ActivityState.bExpiryWarningShown)
+				else
 				{
-					`HQPRES.UITimeSensitiveMission(XComGameState_MissionSite(History.GetGameStateForObjectID(ActivityState.CurrentMissionRef.ObjectID)));
-
-					NewGameState = class'XComGameStateContext_ChangeContainer'.static.CreateChangeState("Expiry Warning Shown");
-					ActivityState = XComGameState_LWAlienActivity(NewGameState.ModifyStateObject(class'XComGameState_LWAlienActivity', ObjectID));
-					ActivityState.bNeedsExpiryWarning = false;
-					ActivityState.bExpiryWarningShown = true;
-					ShouldPause = true;
-					`XCOMGAME.GameRuleset.SubmitGameState(NewGameState);
+					ActivityState.SpawnMissionPopup();
 				}
+				NewGameState = class'XComGameStateContext_ChangeContainer'.static.CreateChangeState("Toggle Mission Appeared Popup");
+				ActivityState = XComGameState_LWAlienActivity(NewGameState.ModifyStateObject(class'XComGameState_LWAlienActivity', ObjectID));
+				ActivityState.bNeedsAppearedPopup = false;
+				ActivityState.bMustLaunch = false;
+				`XEVENTMGR.TriggerEvent('NewMissionAppeared', , ActivityState, NewGameState);
+				`XCOMGAME.GameRuleset.SubmitGameState(NewGameState);
 			}
+			else if (ActivityState.bNeedsExpiryWarning && !ActivityState.bExpiryWarningShown)
+			{
+				`HQPRES.UITimeSensitiveMission(XComGameState_MissionSite(History.GetGameStateForObjectID(ActivityState.CurrentMissionRef.ObjectID)));
 
-			if (ShouldPause)
-			{
-				Geoscape = `GAME.GetGeoscape();
-				Geoscape.Pause();
-				Geoscape.Resume();
-				ShouldPause = false;
+				NewGameState = class'XComGameStateContext_ChangeContainer'.static.CreateChangeState("Expiry Warning Shown");
+				ActivityState = XComGameState_LWAlienActivity(NewGameState.ModifyStateObject(class'XComGameState_LWAlienActivity', ObjectID));
+				ActivityState.bNeedsExpiryWarning = false;
+				ActivityState.bExpiryWarningShown = true;
+				ShouldPause = true;
+				`XCOMGAME.GameRuleset.SubmitGameState(NewGameState);
 			}
-			if (UpdateObjectiveUI)
-			{
-				class'X2StrategyGameRulesetDataStructures'.static.ForceUpdateObjectivesUI(); // this is to clean up "IN PROGRESS" after gamestate submission
-			}
+		}
+
+		if (ShouldPause)
+		{
+			Geoscape = `GAME.GetGeoscape();
+			Geoscape.Pause();
+			Geoscape.Resume();
+			ShouldPause = false;
+		}
+		if (UpdateObjectiveUI)
+		{
+			class'X2StrategyGameRulesetDataStructures'.static.ForceUpdateObjectivesUI(); // this is to clean up "IN PROGRESS" after gamestate submission
 		}
     }
 }
