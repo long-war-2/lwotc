@@ -238,19 +238,22 @@ function string GetRegionLabel(XComGameState_WorldRegion RegionState, optional X
 		ParamTag.IntValue0 = OutpostState.GetNumRebelsOnJob('Hiding');
 		RegionLabel = RegionLabel @ `XEXPAND.ExpandString(m_strStaffingPinTextMore);
 
-		if (OutPostState.HasLiaisonOfKind ('Soldier'))
+		if(OutPostState.HasLiaison())
 		{
-			LiaisonRef = OutPostState.GetLiaison();
-			Liaison = XComGameState_Unit(`XCOMHISTORY.GetGameStateForObjectID(LiaisonRef.ObjectID));
-			strAdviser = class'UIUtilities_Text'.static.InjectImage(class'UIUtilities_Image'.static.GetRankIcon(Liaison.GetRank(), Liaison.GetSoldierClassTemplateName()), 16, 16, -2);
-		}
-		if (OutPostState.HasLiaisonOfKind ('Engineer'))
-		{
-			strAdviser = class'UIUtilities_Text'.static.InjectImage(class'UIUtilities_Image'.const.EventQueue_Engineer, 16, 16, -2);
-		}
-		if (OutPostState.HasLiaisonOfKind ('Scientist'))
-		{
-			strAdviser = class'UIUtilities_Text'.static.InjectImage(class'UIUtilities_Image'.const.EventQueue_Science, 16, 16, -2);
+			if (OutPostState.HasLiaisonOfKind ('Soldier'))
+			{
+				LiaisonRef = OutPostState.GetLiaison();
+				Liaison = XComGameState_Unit(`XCOMHISTORY.GetGameStateForObjectID(LiaisonRef.ObjectID));
+				strAdviser = class'UIUtilities_Text'.static.InjectImage(class'UIUtilities_Image'.static.GetRankIcon(Liaison.GetRank(), Liaison.GetSoldierClassTemplateName()), 16, 16, -2);
+			}
+			if (OutPostState.HasLiaisonOfKind ('Engineer'))
+			{
+				strAdviser = class'UIUtilities_Text'.static.InjectImage(class'UIUtilities_Image'.const.EventQueue_Engineer, 16, 16, -2);
+			}
+			if (OutPostState.HasLiaisonOfKind ('Scientist'))
+			{
+				strAdviser = class'UIUtilities_Text'.static.InjectImage(class'UIUtilities_Image'.const.EventQueue_Science, 16, 16, -2);
+			}
 		}
 		if (strAdviser != "")
 		{

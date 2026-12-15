@@ -133,6 +133,80 @@ function PostCreateInit(XComGameState NewGameState, StateObjectReference Primary
 //----------------   UPDATE   -----------------------------------------------------------------
 //#############################################################################################
 
+// THIS FUNCTION SHOULD RETURN TRUE IN ALL THE SAME CASES AS Update
+function bool ShouldUpdate()
+{
+	local TDateTime TempUpdateDateTime, ExpiryDateTime;
+	local X2LWAlienActivityTemplate ActivityTemplate;
+	local XComGameState_MissionSite MissionState;
+	local TDateTime CurrentTime;
+
+	if (class'CHHelpers'.static.GeoscapeReadyForUpdate())
+	{
+		//handle deferred success/failure from post-mission gamelogic
+		if(bNeedsUpdateMissionSuccess)
+		{
+			return true;
+		}
+
+		if(bNeedsUpdateMissionFailure)
+		{
+			return true;
+		}
+
+		CurrentTime = class'XComGameState_GeoscapeEntity'.static.GetCurrentTime();
+
+		//handle intermediate updates to an activity
+		ActivityTemplate = GetMyTemplate();
+
+		TempUpdateDateTime = DateTimeNextUpdate;
+		if (ActivityTemplate.UpdateModifierHoursFn != none)
+		{
+			class'X2StrategyGameRulesetDataStructures'.static.AddHours(TempUpdateDateTime, ActivityTemplate.UpdateModifierHoursFn(self));
+		}
+
+		if (class'X2StrategyGameRulesetDataStructures'.static.LessThan(TempUpdateDateTime, CurrentTime))
+		{
+			return true;
+		}
+
+		MissionState = XComGameState_MissionSite(`XCOMHISTORY.GetGameStateForObjectID(CurrentMissionRef.ObjectID));
+
+		// Warn if critical noninfiltrated missions are close to expiry
+		if (!bExpiryWarningShown && MissionState != none && class'Utilities_LW'.static.IsMissionRetaliation(MissionState.GetReference()))
+		{
+			ExpiryDateTime = MissionState.ExpirationDateTime;
+			class'X2StrategyGameRulesetDataStructures'.static.RemoveHours(ExpiryDateTime, 6);
+			if (class'X2StrategyGameRulesetDataStructures'.static.LessThan(ExpiryDateTime, CurrentTime))
+			{
+				return true;
+			}
+		}
+
+		//handle activity current mission expiration
+		if (MissionState != none && class'X2StrategyGameRulesetDataStructures'.static.LessThan(MissionState.ExpirationDateTime, CurrentTime))
+		{
+			return true;
+		}
+
+		//handle activity expiration
+		if (class'X2StrategyGameRulesetDataStructures'.static.LessThan(DateTimeActivityComplete, CurrentTime))
+		{
+			return true;
+		}
+
+		// handle activity discovery, which generates first mission.
+		if (!bNeedsUpdateMissionFailure && !bRemoved &&
+		(bNeedsUpdateDiscovery || (!bDiscovered && class'X2StrategyGameRulesetDataStructures'.static.LessThan(DateTimeNextDiscoveryUpdate, CurrentTime))))
+		{
+			return true;
+		}
+	}
+
+	return false;
+}
+
+// IF ADDING NEW CASES WHERE bUpdated = true, UPDATE FUNCTION ShouldUpdate ABOVE
 //---------------------------------------------------------------------------------------
 function bool Update(XComGameState NewGameState)
 {
@@ -143,6 +217,7 @@ function bool Update(XComGameState NewGameState)
 	local XComGameState_MissionSite MissionState;
 	local TDateTime TempUpdateDateTime, ExpiryDateTime, DetectionWindowDateTime;
 	local XComGameState_LWPersistentSquad CurrentSquad;
+	local TDateTime CurrentTime;
 
 	History = `XCOMHISTORY;
 	MissionState = XComGameState_MissionSite(History.GetGameStateForObjectID(CurrentMissionRef.ObjectID));
@@ -150,6 +225,7 @@ function bool Update(XComGameState NewGameState)
 	bUpdated = false;
 	bProcessedFailure = false;
 	ActivityTemplate = GetMyTemplate();
+	CurrentTime = class'XComGameState_GeoscapeEntity'.static.GetCurrentTime();
 
 	//handle deferred success/failure from post-mission gamelogic, which can't place new missions because it needs geoscape data
 	if(bNeedsUpdateMissionSuccess)
@@ -191,7 +267,7 @@ function bool Update(XComGameState NewGameState)
 		class'X2StrategyGameRulesetDataStructures'.static.AddHours(TempUpdateDateTime, ActivityTemplate.UpdateModifierHoursFn(self, NewGameState));
 	}
 
-	if (class'X2StrategyGameRulesetDataStructures'.static.LessThan(TempUpdateDateTime, class'XComGameState_GeoscapeEntity'.static.GetCurrentTime()))
+	if (class'X2StrategyGameRulesetDataStructures'.static.LessThan(TempUpdateDateTime, CurrentTime))
 	{
 		bUpdated = true;
 		if(ActivityTemplate.OnActivityUpdateFn != none)
@@ -207,7 +283,7 @@ function bool Update(XComGameState NewGameState)
 	{
 		ExpiryDateTime = MissionState.ExpirationDateTime;
 		class'X2StrategyGameRulesetDataStructures'.static.RemoveHours(ExpiryDateTime, 6);
-		if (class'X2StrategyGameRulesetDataStructures'.static.LessThan(ExpiryDateTime, class'XComGameState_GeoscapeEntity'.static.GetCurrentTime()))
+		if (class'X2StrategyGameRulesetDataStructures'.static.LessThan(ExpiryDateTime, CurrentTime))
 		{
 			bUpdated = true;
 			bNeedsExpiryWarning = true;
@@ -215,7 +291,7 @@ function bool Update(XComGameState NewGameState)
 	}
 
 	//handle activity current mission expiration -- regular expiration mechanism don't allow us to query player for one last chance to go on mission while infiltrating
-	if (MissionState != none && class'X2StrategyGameRulesetDataStructures'.static.LessThan(MissionState.ExpirationDateTime, class'XComGameState_GeoscapeEntity'.static.GetCurrentTime()))
+	if (MissionState != none && class'X2StrategyGameRulesetDataStructures'.static.LessThan(MissionState.ExpirationDateTime, CurrentTime))
 	{
 		bUpdated = true;
 		CurrentSquad = `LWSQUADMGR.GetSquadOnMission(CurrentMissionRef);
@@ -235,7 +311,7 @@ function bool Update(XComGameState NewGameState)
 	}
 
 	//handle activity expiration
-	if (class'X2StrategyGameRulesetDataStructures'.static.LessThan(DateTimeActivityComplete, class'XComGameState_GeoscapeEntity'.static.GetCurrentTime()))
+	if (class'X2StrategyGameRulesetDataStructures'.static.LessThan(DateTimeActivityComplete, CurrentTime))
 	{
 		if(ActivityTemplate.CanBeCompletedFn == none || ActivityTemplate.CanBeCompletedFn(self, NewGameState))
 		{
@@ -286,12 +362,12 @@ function bool Update(XComGameState NewGameState)
 	//`LWTRACE("PR reset: NextDiscovery=" $ class'X2StrategyGameRulesetDataStructures'.static.GetDateString(ActivityState.DateTimeNextDiscoveryUpdate, true));
 
 	if (!bNeedsUpdateMissionFailure && !bRemoved &&
-		(bNeedsUpdateDiscovery || (!bProcessedFailure && !bDiscovered && class'X2StrategyGameRulesetDataStructures'.static.LessThan(DateTimeNextDiscoveryUpdate, class'XComGameState_GeoscapeEntity'.static.GetCurrentTime()))))
+		(bNeedsUpdateDiscovery || (!bProcessedFailure && !bDiscovered && class'X2StrategyGameRulesetDataStructures'.static.LessThan(DateTimeNextDiscoveryUpdate, CurrentTime))))
 	{
 		bUpdated = true;
 		// At this point, ensure the activity isn't near its expiration date, to avoid spawning missions that may result in crashes.
 		// Activity-completion Date must be beyond the DetectionWindow, otherwise just let it expire silently
-		DetectionWindowDateTime = class'XComGameState_GeoscapeEntity'.static.GetCurrentTime();
+		DetectionWindowDateTime = CurrentTime;
 		class'X2StrategyGameRulesetDataStructures'.static.AddHours(DetectionWindowDateTime, class'X2LWAlienActivityTemplate'.default.HOURS_BETWEEN_ALIEN_ACTIVITY_DETECTION_UPDATES / 2);
 		if((bNeedsUpdateDiscovery || (ActivityTemplate.DetectionCalc != none && ActivityTemplate.DetectionCalc.CanBeDetected(self, NewGameState)))
 			&& !class'X2StrategyGameRulesetDataStructures'.static.LessThan(DateTimeActivityComplete, DetectionWindowDateTime))
@@ -344,73 +420,77 @@ function UpdateGameBoard()
     //StrategyMap = `HQPRES.StrategyMap2D;
     if (class'Helpers_LW'.static.GeoscapeReadyForUpdate())
     {
-        History = `XCOMHISTORY;
-        NewGameState = class'XComGameStateContext_ChangeContainer'.static.CreateChangeState("Update Alien Activities");
-        ActivityState = XComGameState_LWAlienActivity(NewGameState.CreateStateObject(class'XComGameState_LWAlienActivity', ObjectID));
-        NewGameState.AddStateObject(ActivityState);
+		if(ShouldUpdate())
+		{
+			History = `XCOMHISTORY;
+			NewGameState = class'XComGameStateContext_ChangeContainer'.static.CreateChangeState("Update Alien Activities");
+			ActivityState = XComGameState_LWAlienActivity(NewGameState.CreateStateObject(class'XComGameState_LWAlienActivity', ObjectID));
+			NewGameState.AddStateObject(ActivityState);
 
-        if (!ActivityState.Update(NewGameState))
-        {
-            NewGameState.PurgeGameStateForObjectID(ActivityState.ObjectID);
-        }
-        else
-        {
-            ShouldPause = ActivityState.bNeedsPause;
-            ActivityState.bNeedsPause = false;
-            UpdateObjectiveUI = ActivityState.bActivityComplete;
-            ActivityState.bActivityComplete = false;
-        }
-        if (NewGameState.GetNumGameStateObjects() > 0)
-            `XCOMGAME.GameRuleset.SubmitGameState(NewGameState);
-        else
-            History.CleanupPendingGameState(NewGameState);
+			if (!ActivityState.Update(NewGameState))
+			{
+				`LWTRACE(self @ GetFuncName() @ "ShouldUpdate() returned true but Update() false");
+				NewGameState.PurgeGameStateForObjectID(ActivityState.ObjectID);
+			}
+			else
+			{
+				ShouldPause = ActivityState.bNeedsPause;
+				ActivityState.bNeedsPause = false;
+				UpdateObjectiveUI = ActivityState.bActivityComplete;
+				ActivityState.bActivityComplete = false;
+			}
+			if (NewGameState.GetNumGameStateObjects() > 0)
+				`XCOMGAME.GameRuleset.SubmitGameState(NewGameState);
+			else
+				History.CleanupPendingGameState(NewGameState);
 
-        // re-fetch the committed state; the pending copy may have been purged or removed
-        ActivityState = XComGameState_LWAlienActivity(History.GetGameStateForObjectID(ObjectID));
+			// re-fetch the committed state; the pending copy may have been purged or removed
+			ActivityState = XComGameState_LWAlienActivity(History.GetGameStateForObjectID(ObjectID));
 
-        if (ActivityState != none)
-        {
-            if (ActivityState.bNeedsAppearedPopup && !ActivityState.bRemoved)
-            {
-                if(ActivityState.bMustLaunch)
-                {
-                    ActivityState.SpawnInfiltrationUI();
-                }
-                else
-                {
-                    ActivityState.SpawnMissionPopup();
-                }
-                NewGameState = class'XComGameStateContext_ChangeContainer'.static.CreateChangeState("Toggle Mission Appeared Popup");
-                ActivityState = XComGameState_LWAlienActivity(NewGameState.ModifyStateObject(class'XComGameState_LWAlienActivity', ObjectID));
-                ActivityState.bNeedsAppearedPopup = false;
-                ActivityState.bMustLaunch = false;
-                `XEVENTMGR.TriggerEvent('NewMissionAppeared', , ActivityState, NewGameState);
-                `XCOMGAME.GameRuleset.SubmitGameState(NewGameState);
-            }
-            else if (ActivityState.bNeedsExpiryWarning && !ActivityState.bExpiryWarningShown)
-            {
-                `HQPRES.UITimeSensitiveMission(XComGameState_MissionSite(History.GetGameStateForObjectID(ActivityState.CurrentMissionRef.ObjectID)));
+			if (ActivityState != none)
+			{
+				if (ActivityState.bNeedsAppearedPopup && !ActivityState.bRemoved)
+				{
+					if(ActivityState.bMustLaunch)
+					{
+						ActivityState.SpawnInfiltrationUI();
+					}
+					else
+					{
+						ActivityState.SpawnMissionPopup();
+					}
+					NewGameState = class'XComGameStateContext_ChangeContainer'.static.CreateChangeState("Toggle Mission Appeared Popup");
+					ActivityState = XComGameState_LWAlienActivity(NewGameState.ModifyStateObject(class'XComGameState_LWAlienActivity', ObjectID));
+					ActivityState.bNeedsAppearedPopup = false;
+					ActivityState.bMustLaunch = false;
+					`XEVENTMGR.TriggerEvent('NewMissionAppeared', , ActivityState, NewGameState);
+					`XCOMGAME.GameRuleset.SubmitGameState(NewGameState);
+				}
+				else if (ActivityState.bNeedsExpiryWarning && !ActivityState.bExpiryWarningShown)
+				{
+					`HQPRES.UITimeSensitiveMission(XComGameState_MissionSite(History.GetGameStateForObjectID(ActivityState.CurrentMissionRef.ObjectID)));
 
-                NewGameState = class'XComGameStateContext_ChangeContainer'.static.CreateChangeState("Expiry Warning Shown");
-                ActivityState = XComGameState_LWAlienActivity(NewGameState.ModifyStateObject(class'XComGameState_LWAlienActivity', ObjectID));
-                ActivityState.bNeedsExpiryWarning = false;
-                ActivityState.bExpiryWarningShown = true;
-                ShouldPause = true;
-                `XCOMGAME.GameRuleset.SubmitGameState(NewGameState);
-            }
-        }
+					NewGameState = class'XComGameStateContext_ChangeContainer'.static.CreateChangeState("Expiry Warning Shown");
+					ActivityState = XComGameState_LWAlienActivity(NewGameState.ModifyStateObject(class'XComGameState_LWAlienActivity', ObjectID));
+					ActivityState.bNeedsExpiryWarning = false;
+					ActivityState.bExpiryWarningShown = true;
+					ShouldPause = true;
+					`XCOMGAME.GameRuleset.SubmitGameState(NewGameState);
+				}
+			}
 
-        if (ShouldPause)
-        {
-            Geoscape = `GAME.GetGeoscape();
-            Geoscape.Pause();
-            Geoscape.Resume();
-            ShouldPause = false;
-        }
-        if (UpdateObjectiveUI)
-        {
-            class'X2StrategyGameRulesetDataStructures'.static.ForceUpdateObjectivesUI(); // this is to clean up "IN PROGRESS" after gamestate submission
-        }
+			if (ShouldPause)
+			{
+				Geoscape = `GAME.GetGeoscape();
+				Geoscape.Pause();
+				Geoscape.Resume();
+				ShouldPause = false;
+			}
+			if (UpdateObjectiveUI)
+			{
+				class'X2StrategyGameRulesetDataStructures'.static.ForceUpdateObjectivesUI(); // this is to clean up "IN PROGRESS" after gamestate submission
+			}
+		}
     }
 }
 

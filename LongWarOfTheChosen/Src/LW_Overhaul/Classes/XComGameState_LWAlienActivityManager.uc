@@ -68,6 +68,18 @@ static function XComGameState_LWAlienActivityManager CreateAlienActivityManager(
 //----------------   UPDATE   -----------------------------------------------------------------
 //#############################################################################################
 
+// THIS FUNCTION SHOULD RETURN TRUE IN ALL THE SAME CASES AS Update
+function bool ShouldUpdate()
+{
+	if (class'X2StrategyGameRulesetDataStructures'.static.LessThan(NextUpdateTime, `STRATEGYRULES.GameTime))
+	{
+		return true;
+	}
+
+	return false;
+}
+
+// IF ADDING NEW CASES WHERE bUpdated = true, UPDATE FUNCTION ShouldUpdate ABOVE
 //---------------------------------------------------------------------------------------
 function bool Update(XComGameState NewGameState)
 {
@@ -77,13 +89,16 @@ function bool Update(XComGameState NewGameState)
 	local int idx, NumActivities, ActivityIdx;
 	local XComGameState_LWAlienActivityManager UpdatedActivityMgr;
 	local ActivityCooldownTimer Cooldown;
-	local array<ActivityCooldownTimer> CooldownsToRemove;
 	local StateObjectReference PrimaryRegionRef;
+	local TDateTime CurrentTime;
+	local int i;
 
 	bUpdated = false;
 	
 	if (class'X2StrategyGameRulesetDataStructures'.static.LessThan(NextUpdateTime, `STRATEGYRULES.GameTime))
 	{
+		CurrentTime = class'XComGameState_GeoscapeEntity'.static.GetCurrentTime();
+
 		`LWTrace("   >>>>> Net global vigilance = " $ GetNetVigilance());
 		//`LOG("Alien Activity Manager : Updating, CurrentTime=" $ 
 			//class'X2StrategyGameRulesetDataStructures'.static.GetTimeString(`STRATEGYRULES.GameTime) $ ":" $ class'X2StrategyGameRulesetDataStructures'.static.GetDateString(`STRATEGYRULES.GameTime) $
@@ -92,20 +107,14 @@ function bool Update(XComGameState NewGameState)
 		ValidatePendingDarkEvents(NewGameState);
 
 		//Update Global Cooldowns
-		foreach GlobalCooldowns(Cooldown)
+		for(i = GlobalCooldowns.Length - 1; i >= 0; i--)
 		{
-			if(class'X2StrategyGameRulesetDataStructures'.static.LessThan(Cooldown.CooldownDateTime, class'XComGameState_GeoscapeEntity'.static.GetCurrentTime()))
+			Cooldown = GlobalCooldowns[i];
+			if(class'X2StrategyGameRulesetDataStructures'.static.LessThan(Cooldown.CooldownDateTime, CurrentTime))
 			{
-				CooldownsToRemove.AddItem(Cooldown);
+				GlobalCooldowns.Remove(i, 1);
+				bUpdated = true;
 			}
-		}
-		if(CooldownsToRemove.Length > 0)
-		{
-			foreach CooldownsToRemove(Cooldown)
-			{
-				GlobalCooldowns.RemoveItem(Cooldown);
-			}
-			bUpdated = true;
 		}
 	
 		//AlienActivity Creation
@@ -137,9 +146,9 @@ function bool Update(XComGameState NewGameState)
 
 		//update activity creation timer
 		UpdatedActivityMgr = XComGameState_LWAlienActivityManager(NewGameState.ModifyStateObject(Class, ObjectID));
-		if(class'X2StrategyGameRulesetDataStructures'.static.DifferenceInHours(class'XComGameState_GeoscapeEntity'.static.GetCurrentTime(), NextUpdateTime) > 20 * class'X2LWAlienActivityTemplate'.default.HOURS_BETWEEN_ALIEN_ACTIVITY_MANAGER_UPDATES)
+		if(class'X2StrategyGameRulesetDataStructures'.static.DifferenceInHours(CurrentTime, NextUpdateTime) > 20 * class'X2LWAlienActivityTemplate'.default.HOURS_BETWEEN_ALIEN_ACTIVITY_MANAGER_UPDATES)
 		{
-			NextUpdateTime = class'XComGameState_GeoscapeEntity'.static.GetCurrentTime();
+			NextUpdateTime = CurrentTime;
 
 		}
 		class'X2StrategyGameRulesetDataStructures'.static.AddDay(UpdatedActivityMgr.NextUpdateTime);
@@ -163,27 +172,39 @@ function UpdateGameBoard()
 	NewGameState = class'XComGameStateContext_ChangeContainer'.static.CreateChangeState("Update Regional AIs");
 	foreach History.IterateByClassType(class'XComGameState_WorldRegion', RegionState)
 	{
-		RegionalAI = class'XComGameState_WorldRegion_LWStrategyAI'.static.GetRegionalAI(RegionState, NewGameState, true);
-
-		if (!RegionalAI.UpdateRegionalAI(NewGameState))
-			NewGameState.PurgeGameStateForObjectID(RegionalAI.ObjectID);
+		RegionalAI = class'XComGameState_WorldRegion_LWStrategyAI'.static.GetRegionalAI(RegionState);
+		if(RegionalAI != None && RegionalAI.ShouldUpdate())
+		{
+			RegionalAI = XComGameState_WorldRegion_LWStrategyAI(NewGameState.ModifyStateObject(class'XComGameState_WorldRegion_LWStrategyAI', RegionalAI.ObjectID));
+			if (!RegionalAI.UpdateRegionalAI(NewGameState))
+			{
+				`LWTRACE(self @ GetFuncName() @ "RegionalAI.ShouldUpdate() returned true but RegionalAI.UpdateRegionalAI() false");
+				NewGameState.PurgeGameStateForObjectID(RegionalAI.ObjectID);
+			}
+		}
 	}
-	if (NewGameState.GetNumGameStateObjects() > 0)
-		`XCOMGAME.GameRuleset.SubmitGameState(NewGameState);
-	else
-		History.CleanupPendingGameState(NewGameState);
-
-
-	NewGameState = class'XComGameStateContext_ChangeContainer'.static.CreateChangeState("Update/Create Alien Activities");
-	AAMState = XComGameState_LWAlienActivityManager(NewGameState.ModifyStateObject(class'XComGameState_LWAlienActivityManager', ObjectID));
-
-	if (!AAMState.Update(NewGameState))
-		NewGameState.PurgeGameStateForObjectID(AAMState.ObjectID);
 
 	if (NewGameState.GetNumGameStateObjects() > 0)
 		`XCOMGAME.GameRuleset.SubmitGameState(NewGameState);
 	else
 		History.CleanupPendingGameState(NewGameState);
+
+	if(ShouldUpdate())
+	{
+		NewGameState = class'XComGameStateContext_ChangeContainer'.static.CreateChangeState("Update/Create Alien Activities");
+		AAMState = XComGameState_LWAlienActivityManager(NewGameState.ModifyStateObject(class'XComGameState_LWAlienActivityManager', ObjectID));
+
+		if (!AAMState.Update(NewGameState))
+		{
+			`LWTRACE(self @ GetFuncName() @ "ShouldUpdate() returned true but Update() false");
+			NewGameState.PurgeGameStateForObjectID(AAMState.ObjectID);
+		}
+
+		if (NewGameState.GetNumGameStateObjects() > 0)
+			`XCOMGAME.GameRuleset.SubmitGameState(NewGameState);
+		else
+			History.CleanupPendingGameState(NewGameState);
+	}
 }
 
 //#############################################################################################
