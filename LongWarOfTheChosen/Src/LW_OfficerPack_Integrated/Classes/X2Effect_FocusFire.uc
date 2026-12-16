@@ -33,7 +33,7 @@ simulated protected function OnEffectAdded(
 
 	TargetUnit = XComGameState_Unit(NewGameState.GetGameStateForObjectID(ApplyEffectParameters.TargetStateObjectRef.ObjectID));
 	if (TargetUnit == none)
-		TargetUnit = XComGameState_Unit(`XCOMHISTORY.GetGameStateForObjectID(ApplyEffectParameters.TargetStateObjectRef.ObjectID));
+		TargetUnit = XComGameState_Unit(NewGameState.ModifyStateObject(class'XComGameState_Unit', ApplyEffectParameters.TargetStateObjectRef.ObjectID));
 	
 	// Initialise the attack count to 1 to get the initial 5% bonus
 	TargetUnit.SetUnitFloatValue('FocusFireAttacks_LW', 1.0, eCleanup_BeginTurn);
