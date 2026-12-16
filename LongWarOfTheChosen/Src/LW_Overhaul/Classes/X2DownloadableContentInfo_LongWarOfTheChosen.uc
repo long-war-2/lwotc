@@ -905,6 +905,7 @@ static event OnLoadedSavedGameToStrategy()
 	CacheInfiltration_Static();
 	//PatchTemplarShieldsIfNeeded();
 	RespecTemplarsIfNeeded();
+	class'LWDLCHelpers'.static.RepairStuckPsiLabSlots();
 
 	if(default.bTacticalLootCleanup)
 	{
@@ -1411,7 +1412,9 @@ static function AddRulerAdditionalTags(
 	}
 }
 
-// This version doesn't submit a GameState with its updates or reference history, it only should be used for the squad select preview UI
+// This version doesn't submit a GameState: it edits the History copy of XComHQ's TacticalGameplayTags directly, so that
+// CacheSelectedMissionData picks the ruler tags up. It should only be used for the squad select preview UI, and the
+// caller must save XComHQ.TacticalGameplayTags beforehand and restore them afterwards (see UIUtilities_Text_LW.GetDifficultyString).
 // DO NOT USE THIS OUTSIDE OF UI DISPLAY CODE
 static function bool FixALienRulerTagsUINoState(out XComGameState_MissionSite MissionState)
 {
@@ -1583,7 +1586,7 @@ static function CleanUpOldMissionsOnXComHQ(XComGameState StartGameState)
 	if(XComHQ == NONE)
 	{
 		`LWTrace("StartState doesn't have XComHQ, pulling from History");
-		XComHQ = `XCOMHQ;
+		XComHQ = XComGameState_HeadquartersXCom(StartGameState.ModifyStateObject(class'XComGameState_HeadquartersXCom', `XCOMHQ.ObjectID));
 	}
 
 	Count = 0;
@@ -1644,6 +1647,7 @@ static event OnPostMission()
 	`LWSQUADMGR.UpdateSquadPostMission(, true); // completed mission
 	`LWOUTPOSTMGR.UpdateOutpostsPostMission();
 	CacheInfiltration_Static();
+	class'LWDLCHelpers'.static.RepairStuckPsiLabSlots();
 }
 
 // Disable the Lost if we don't meet certain conditions. This is also
@@ -4946,7 +4950,7 @@ static function OnChooseRetribution(XComGameState NewGameState, XComGameState_Ch
 	RegionState = ChooseRetributionRegion(ChosenState);
 	ActionState.StoredReference = RegionState.GetReference();
 	
-	XComHQ = `XCOMHQ;
+	XComHQ = XComGameState_HeadquartersXCom(NewGameState.ModifyStateObject(class'XComGameState_HeadquartersXCom', `XCOMHQ.ObjectID));
 	XComHQ.NumChosenRetributions++;
 }
 

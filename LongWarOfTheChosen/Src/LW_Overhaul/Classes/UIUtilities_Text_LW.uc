@@ -93,9 +93,9 @@ static function String GetDifficultyString(XComGameState_MissionSite MissionStat
 	local int Difficulty, LabelsLength, EnemyUnits;
 	local array<X2CharacterTemplate> Dummy;
 	local XComGameState_MissionSite DummyMissionSite;
-	local XComGameState_AlienRulerManager RulerMgr;
 	local XComGameState_HeadquartersXCOM XComHQ;
-	local XComGameState NewGameState;
+	local array<name> SavedXComHQTags;
+	local bool bRestoreXComHQTags;
 
 	local array<X2CharacterTemplate> TemplatesThatWillSpawn_ADVT, TemplatesThatWillSpawn_LOST, TemplatesThatWillSpawn_FAC1, TemplatesThatWillSpawn_FAC2, TemplatesThatWillSpawn_CIVS;
 	local int NumUnits_ADVT, NumUnits_LOST, NumUnits_FAC1, NumUnits_FAC2, NumUnits_CIVS;
@@ -125,8 +125,12 @@ static function String GetDifficultyString(XComGameState_MissionSite MissionStat
 			if(class'Helpers_LW'.default.bDLC2Active && class'LWDLCHelpers'.static.IsAlienRulerOnMission(DummyMissionSite))
 			{
 				// Add the ruler tags to XCOMHQ if there is one so they show up when we cache the mission data.
+				// CacheSelectedMissionData reads XComHQ from History, so this temporarily edits the History copy's
+				// tags. They're restored exactly as they were once the preview has been calculated (below).
 				DummyMissionSite.SelectedMissionData.AlertLevel = max(1, MissionState.SelectedMissionData.AlertLevel + AlertModifier);
-				RulerMgr = XComGameState_AlienRulerManager(`XCOMHISTORY.GetSingleGameStateObjectForClass(class'XComGameState_AlienRulerManager'));
+				XComHQ = `XCOMHQ;
+				SavedXComHQTags = XComHQ.TacticalGameplayTags;
+				bRestoreXComHQTags = true;
 				class'X2DownloadableContentInfo_LongWarOfTheChosen'.static.FixALienRulerTagsUINoState(DummyMissionSite);
 				// Force a cache miss so that the next CacheSelectedMissionData call actually updates the dummy mission.
 				DummyMissionSite.SelectedMissionData.ForceLevel = 0; 
@@ -145,16 +149,10 @@ static function String GetDifficultyString(XComGameState_MissionSite MissionStat
 			`LWTrace("Schedule Selected for Dummy Mission:" @DummyMissionSite.SelectedMissionData.SelectedMissionScheduleName);
 			`LWTrace("Modified Alert check. Alert Modifier:" @AlertModifier @ ". Enemy Count: " @NumUnits_ADVT);
 
-			if(class'LWDLCHelpers'.static.IsAlienRulerOnMission(DummyMissionSite))
+			if (bRestoreXComHQTags)
 			{
-				// Clear the ruler tags from XComHQ if we added them for mission testing.
-				NewGameState = class'XComGameStateContext_ChangeContainer'.static.CreateChangeState("Remove ruler tags again");
-				XComHQ = `XCOMHQ;
-				XComHQ = XComGameState_HeadquartersXCom(NewGameState.ModifyStateObject(class'XComGameState_HeadquartersXCom', XComHQ.ObjectID));
-
-				RulerMgr.ClearActiveRulerTags(XComHQ);
-
-				`GAMERULES.SubmitGameState(NewGameState);
+				// Put XComHQ's tags back after messing with the ruler stuff.
+				XComHQ.TacticalGameplayTags = SavedXComHQTags;
 			}
 		}
 			Difficulty = Max (1, ((NumUnits_ADVT-4) / 3));
