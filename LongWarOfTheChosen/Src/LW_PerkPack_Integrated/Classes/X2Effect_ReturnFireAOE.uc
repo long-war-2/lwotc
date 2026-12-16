@@ -152,9 +152,8 @@ static function EventListenerReturn ReturnFireAOECheck(Object EventData, Object 
 					//`LOG("=== ReturnFireAOECheck 16");
 					NewGameState = class'XComGameStateContext_ChangeContainer'.static.CreateChangeState(string(GetFuncName()));
 
-					CoveringUnit.SetUnitFloatValue ('ReturnFireAOE_GrantsThisTurn', ActivationCounterValue.fValue + 1, eCleanup_BeginTurn);
-
 					CoveringUnit = XComGameState_Unit(NewGameState.ModifyStateObject(CoveringUnit.Class, CoveringUnit.ObjectID));
+					CoveringUnit.SetUnitFloatValue ('ReturnFireAOE_GrantsThisTurn', ActivationCounterValue.fValue + 1, eCleanup_BeginTurn);
 					CoveringUnit.ReserveActionPoints.AddItem(CoveringFireEffect.GrantActionPoint);
 
 					ErrorCode = AbilityState.CanActivateAbilityForObserverEvent(AttackingUnit, CoveringUnit);
