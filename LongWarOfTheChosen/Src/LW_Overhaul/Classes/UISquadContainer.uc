@@ -159,7 +159,6 @@ function SetSquad(optional StateObjectReference NewSquadRef)
 	UpdatedSquadMgr = XComGameState_LWSquadManager(UpdateState.CreateStateObject(SquadMgr.Class, SquadMgr.ObjectID));
 	UpdateState.AddStateObject(UpdatedSquadMgr);
 	UpdatedSquadMgr.LaunchingMissionSquad = SquadState.GetReference();
-	UpdateState.AddStateObject(XComHQ);
 	`GAMERULES.SubmitGameState(UpdateState);
 
 	SquadState.SetSquadCrew(, false /* bOnMissionSoldiers */ ,false /* bForDisplayOnly */);
