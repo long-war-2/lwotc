@@ -17,6 +17,7 @@ function EventListenerReturn OnMedikitHeal(Object EventData, Object EventSource,
 	local XpEventData XpEvent;
 	local XComGameStateHistory History;
 	local XComGameState_Effect EffectState;
+	local XComGameState BonusHealState;
 
 	`PPTRACE("PerkPack(Savior): Event XpHealDamage Triggered");
 	History = `XCOMHISTORY;
@@ -43,7 +44,20 @@ function EventListenerReturn OnMedikitHeal(Object EventData, Object EventSource,
 		return ELR_NoInterrupt;
 
 	`PPTRACE("PerkPack(Savior): Activating extra healing on Target Unit.");
-	TargetUnit.ModifyCurrentStat(eStat_HP, X2Effect_Savior(EffectState.GetX2Effect()).BonusHealAmount);
+	// Apply the bonus heal in a game state, never to the History copy. Now this runs ELD_Immediate, so the heal's
+	// own state is still pending; effects registered before this change (mid-mission saves) still run after it's submitted.
+	if (GameState.HistoryIndex == -1)
+	{
+		TargetUnit = XComGameState_Unit(GameState.ModifyStateObject(class'XComGameState_Unit', TargetUnit.ObjectID));
+		TargetUnit.ModifyCurrentStat(eStat_HP, X2Effect_Savior(EffectState.GetX2Effect()).BonusHealAmount);
+	}
+	else
+	{
+		BonusHealState = class'XComGameStateContext_ChangeContainer'.static.CreateChangeState("Savior bonus heal");
+		TargetUnit = XComGameState_Unit(BonusHealState.ModifyStateObject(class'XComGameState_Unit', TargetUnit.ObjectID));
+		TargetUnit.ModifyCurrentStat(eStat_HP, X2Effect_Savior(EffectState.GetX2Effect()).BonusHealAmount);
+		`TACTICALRULES.SubmitGameState(BonusHealState);
+	}
 
 	//visualization function	
 	GameState.GetContext().PostBuildVisualizationFn.AddItem(Savior_BuildVisualization);

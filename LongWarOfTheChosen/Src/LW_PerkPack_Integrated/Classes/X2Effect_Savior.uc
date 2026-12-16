@@ -19,7 +19,8 @@ function RegisterForEvents(XComGameState_Effect EffectGameState)
 	EventMgr = `XEVENTMGR;
 
 	EffectObj = EffectGameState;
-	EventMgr.RegisterForEvent(EffectObj, 'XpHealDamage', class'XComGameState_Effect_Savior'.static.OnMedikitHeal, ELD_OnStateSubmitted, 85,,, EffectObj);
+	// ELD_Immediate so the bonus heal goes into the heal's own game state (see OnMedikitHeal)
+	EventMgr.RegisterForEvent(EffectObj, 'XpHealDamage', class'XComGameState_Effect_Savior'.static.OnMedikitHeal, ELD_Immediate, 85,,, EffectObj);
 }
 
 defaultproperties
