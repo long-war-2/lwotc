@@ -937,10 +937,11 @@ function UpdateInfiltrationState(bool AllowPause)
 	PossibleInfiltrationUpdate = FClamp(HoursOfInfiltration / HoursToFullInfiltration, 0.0, 2.0000001);
 
 	// This runs every frame, so only submit a game state when something actually changes.
+	// Update whenever the whole percentage changes using fun casts instead.
 	// Only snap to the 200% cap once; previously "PossibleInfiltrationUpdate >= 2.0" alone stayed true
 	// forever and submitted a new game state every frame while a squad sat at max infiltration.
 	NewInfiltration = CurrentInfiltration;
-	if(PossibleInfiltrationUpdate - CurrentInfiltration >= 0.01 || (PossibleInfiltrationUpdate >= 2.0 && CurrentInfiltration < 2.0))
+	if(int(PossibleInfiltrationUpdate * 100.0) > int(CurrentInfiltration * 100.0) || (PossibleInfiltrationUpdate >= 2.0 && CurrentInfiltration < 2.0))
 	{
 		NewInfiltration = PossibleInfiltrationUpdate;
 		bInfiltrationChanged = true;
