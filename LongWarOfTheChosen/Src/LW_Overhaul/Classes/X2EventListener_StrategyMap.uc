@@ -843,7 +843,7 @@ static function EventListenerReturn OnMonthlyNegativeSupplyIncome(Object EventDa
 	if (XComHQ == none)
 	{
 		XComHQ = XComGameState_HeadquartersXCom(History.GetSingleGameStateObjectForClass(class'XComGameState_HeadquartersXCom'));
-		GameState.AddStateObject(XComHQ);
+		XComHQ = XComGameState_HeadquartersXCom(GameState.ModifyStateObject(class'XComGameState_HeadquartersXCom', XComHQ.ObjectID));
 	}
 
 	RemainingSupplyLoss = -Tuple.Data[0].i;
@@ -862,7 +862,7 @@ static function EventListenerReturn OnMonthlyNegativeSupplyIncome(Object EventDa
 	if (CacheState == none)
 	{
 		CacheState = XComGameState_ResourceCache(History.GetSingleGameStateObjectForClass(class'XComGameState_ResourceCache'));
-		GameState.AddStateObject(CacheState);
+		CacheState = XComGameState_ResourceCache(GameState.ModifyStateObject(class'XComGameState_ResourceCache', CacheState.ObjectID));
 	}
 	CacheSupplies = CacheState.ResourcesRemainingInCache + CacheState.ResourcesToGiveNextScan;
 
