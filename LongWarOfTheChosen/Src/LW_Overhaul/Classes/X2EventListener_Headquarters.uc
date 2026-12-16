@@ -697,7 +697,7 @@ static function EventListenerReturn CAProcessCompletion(
 	Name EventID,
 	Object CallbackData)
 {
-	local XComGameState NewGameState;
+	local XComGameState NewGameState, IntenseTrainingState;
 	local XComGameStateHistory History;
 	local XComGameState_CovertAction CAState, PrevCAState;
 	local XComGameState_CovertActionTracker CATracker;
@@ -803,16 +803,26 @@ static function EventListenerReturn CAProcessCompletion(
 		return ELR_NoInterrupt;
 
 	History = `XCOMHISTORY;
+	
+	IntenseTrainingState = class'XComGameStateContext_ChangeContainer'.static.CreateChangeState("Record Intense Training Count");
 	foreach CAState.StaffSlots(StaffSlot)
 	{
 		SlotState = XComGameState_StaffSlot(History.GetGameStateForObjectID(StaffSlot.StaffSlotRef.ObjectID));
 		if (SlotState == none) continue;
 
-		UnitValue.fValue = 0.0;
 		UnitState = SlotState.GetAssignedStaff();
+		if (UnitState == none) continue;
+
+		UnitValue.fValue = 0.0;
+		UnitState = XComGameState_Unit(IntenseTrainingState.ModifyStateObject(class'XComGameState_Unit', UnitState.ObjectID));
 		UnitState.GetUnitValue('CAIntenseTrainingCount', UnitValue);
 		UnitState.SetUnitFloatValue('CAIntenseTrainingCount', UnitValue.fValue + 1, eCleanup_Never);
 	}
+
+	if (IntenseTrainingState.GetNumGameStateObjects() > 0)
+		`XCOMGAME.GameRuleset.SubmitGameState(IntenseTrainingState);
+	else
+		History.CleanupPendingGameState(IntenseTrainingState);
 
 	return ELR_NoInterrupt;
 }
