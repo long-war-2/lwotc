@@ -1227,6 +1227,11 @@ simulated function SaveLiaison()
 		{
 			Unit = XComGameState_Unit(NewGameState.ModifyStateObject(class'XComGameState_Unit', OldLiaison.ObjectID));
 			Unit.SetStatus(eStatus_Active);
+			// Resume the heal project paused when they became a liaison (may already have been done when the slot was emptied)
+			if (class'LWDLCHelpers'.static.ResumeHealProjectPausedForMission(Unit, NewGameState) && Unit.IsInjured())
+			{
+				Unit.SetStatus(eStatus_Healing);
+			}
 			class'Helpers_LW'.static.UpdateUnitWillRecoveryProject(Unit);
 		}
 

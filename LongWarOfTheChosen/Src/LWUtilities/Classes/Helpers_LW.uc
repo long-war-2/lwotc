@@ -520,27 +520,65 @@ static final function bool AreResistanceOrdersEnabled()
 	return `SecondWaveEnabled('EnableResistanceOrders');
 }
 
-// Resumes or pauses any Will recovery projects for the given unit when
-// updating their status.
+// Resumes or pauses any Will recovery projects for the given unit when updating their status.
+// The change is made in the same pending game state as UnitState if it has one, otherwise in a new game state that
+// is submitted here. Previously this was editing history.
 static final function UpdateUnitWillRecoveryProject(XComGameState_Unit UnitState)
 {
-	local XComGameState_HeadquartersProjectRecoverWill WillProject;
+	local XComGameState_HeadquartersProjectRecoverWill WillProject, PendingWillProject;
+	local XComGameState NewGameState;
 	local ESoldierStatus UnitStatus;
+	local bool bShouldRecover, bCreatedGameState;
 
 	// Pause or resume the unit's Will recovery project if there is one, based on
 	// the new status.
 	WillProject = GetWillRecoveryProject(UnitState.GetReference());
-	if (WillProject != none)
+	if (WillProject == none)
 	{
-		UnitStatus = UnitState.GetStatus();
-		if ((UnitStatus == eStatus_Active || UnitStatus == eStatus_Healing) && IsHQProjectPaused(WillProject))
+		return;
+	}
+
+	// Use the unit's game state if it hasn't been submitted yet (HistoryIndex -1)
+	NewGameState = UnitState.GetParentGameState();
+	if (NewGameState != none && NewGameState.HistoryIndex == -1)
+	{
+		PendingWillProject = XComGameState_HeadquartersProjectRecoverWill(NewGameState.GetGameStateForObjectID(WillProject.ObjectID));
+		if (PendingWillProject != none)
 		{
-			WillProject.ResumeProject();
+			WillProject = PendingWillProject;
 		}
-		else if ((UnitStatus != eStatus_Active && UnitStatus != eStatus_Healing) && !IsHQProjectPaused(WillProject))
-		{
-			WillProject.PauseProject();
-		}
+	}
+	else
+	{
+		NewGameState = none;
+	}
+
+	UnitStatus = UnitState.GetStatus();
+	bShouldRecover = UnitStatus == eStatus_Active || UnitStatus == eStatus_Healing;
+	if (bShouldRecover != IsHQProjectPaused(WillProject))
+	{
+		return; // Already in the right state
+	}
+
+	if (NewGameState == none)
+	{
+		NewGameState = class'XComGameStateContext_ChangeContainer'.static.CreateChangeState("Update Will Recovery Project");
+		bCreatedGameState = true;
+	}
+
+	WillProject = XComGameState_HeadquartersProjectRecoverWill(NewGameState.ModifyStateObject(class'XComGameState_HeadquartersProjectRecoverWill', WillProject.ObjectID));
+	if (bShouldRecover)
+	{
+		WillProject.ResumeProject();
+	}
+	else
+	{
+		WillProject.PauseProject();
+	}
+
+	if (bCreatedGameState)
+	{
+		`XCOMGAME.GameRuleset.SubmitGameState(NewGameState);
 	}
 }
 

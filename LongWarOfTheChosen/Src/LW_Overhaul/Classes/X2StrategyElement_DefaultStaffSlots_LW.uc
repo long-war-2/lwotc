@@ -84,6 +84,11 @@ static function EmptyOutpostLiaison(XComGameState NewGameState, StateObjectRefer
     if (Unit != none && Unit.IsSoldier())
     {
         Unit.SetStatus(eStatus_Active);
+        // Resume the heal project paused when they became a liaison
+        if (class'LWDLCHelpers'.static.ResumeHealProjectPausedForMission(Unit, NewGameState) && Unit.IsInjured())
+        {
+            Unit.SetStatus(eStatus_Healing);
+        }
         class'X2StrategyElement_XPackStaffSlots'.static.CheckToUpgradeItems(NewGameState, Unit);
     }
 }

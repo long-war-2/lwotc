@@ -653,15 +653,30 @@ function PostMissionRevertSoldierStatus(XComGameState NewGameState, XComGameStat
 			}
 		}
 
+		// Resume the heal project that SetOnMissionStatus paused when the squad left. Post-mission healing only
+		// restarts it if the unit was wounded again, otherwise it stays paused until the Avenger next flies.
+		if (!UnitState.IsDead() && !UnitState.bCaptured)
+		{
+			class'LWDLCHelpers'.static.ResumeHealProjectPausedForMission(UnitState, NewGameState);
+		}
+
 		// Tedster fix - resume heal project during squad cleanup
 		if (default.bEnableForcedHealProjectChecking)
 		{
 			HealProject = class'LWDLCHelpers'.static.GetHealProject(UnitState.GetReference());
-
-			if(HealProject != NONE && (HealProject.BlockCompletionDateTime.m_iYear == 9999 ||HealProject.BlockCompletionDateTime.m_iYear == 9999 ))
+			if (HealProject != none)
 			{
-				UnitState.SetStatus(eStatus_Healing);
-				HealProject.ResumeProject();
+				// Work on the NewGameState copy: it may already have been changed this transfer, and History is read-only
+				HealProject = XComGameState_HeadquartersProjectHealSoldier(NewGameState.ModifyStateObject(class'XComGameState_HeadquartersProjectHealSoldier', HealProject.ObjectID));
+				if (HealProject.CompletionDateTime.m_iYear == 9999 || HealProject.BlockCompletionDateTime.m_iYear == 9999)
+				{
+					// Only uninjured units can have been put back into a training slot above, so don't overwrite their status
+					if (UnitState.IsInjured())
+					{
+						UnitState.SetStatus(eStatus_Healing);
+					}
+					HealProject.ResumeProject();
+				}
 			}
 
 			// add code to create another heal or will recovery project if one doesn't exist. This fires after PostMissionUpdateSoldierHealing so other mods should have already set up healing projects for their special stuff.
@@ -885,7 +900,8 @@ function UpdateInfiltrationState(bool AllowPause)
 	local int SecondsOfInfiltration;
 	local float HoursOfInfiltration;
 	local float HoursToFullInfiltration;
-	local float PossibleInfiltrationUpdate;
+	local float PossibleInfiltrationUpdate, NewInfiltration;
+	local bool bInfiltrationChanged;
 	local float InfiltrationBonusOnLiberation;
 	local UIStrategyMap StrategyMap;
 	local bool ShouldPause;
@@ -910,7 +926,7 @@ function UpdateInfiltrationState(bool AllowPause)
 		if(RegionState != none)
 		{
 			RegionalAI = class'XComGameState_WorldRegion_LWStrategyAI'.static.GetRegionalAI(RegionState);
-			if(RegionalAI.bLiberated)
+			if(RegionalAI != none && RegionalAI.bLiberated)
 			{
 				InfiltrationBonusOnLiberation = class'X2StrategyElement_DefaultAlienActivities'.default.INFILTRATION_BONUS_ON_LIBERATION[`STRATEGYDIFFICULTYSETTING] / 100.0;
 				HoursOfInfiltration += GetHoursToFullInfiltrationCached_Static(SquadSoldiersOnMission, SquadCovertnessCached, CurrentMission) * InfiltrationBonusOnLiberation;
@@ -920,30 +936,37 @@ function UpdateInfiltrationState(bool AllowPause)
 	
 	PossibleInfiltrationUpdate = FClamp(HoursOfInfiltration / HoursToFullInfiltration, 0.0, 2.0000001);
 
-	UpdateState = class'XComGameStateContext_ChangeContainer'.static.CreateChangeState("Update Infiltration Progress");
-	if(PossibleInfiltrationUpdate - CurrentInfiltration >= 0.01 || PossibleInfiltrationupdate >= 2.0)
+	// This runs every frame, so only submit a game state when something actually changes.
+	// Only snap to the 200% cap once; previously "PossibleInfiltrationUpdate >= 2.0" alone stayed true
+	// forever and submitted a new game state every frame while a squad sat at max infiltration.
+	NewInfiltration = CurrentInfiltration;
+	if(PossibleInfiltrationUpdate - CurrentInfiltration >= 0.01 || (PossibleInfiltrationUpdate >= 2.0 && CurrentInfiltration < 2.0))
 	{
-		UpdateSquad = XComGameState_LWPersistentSquad(UpdateState.CreateStateObject(class'XComGameState_LWPersistentSquad', ObjectID));
-		UpdateSquad.CurrentInfiltration = PossibleInfiltrationUpdate;
-		UpdateState.AddStateObject(UpdateSquad);
+		NewInfiltration = PossibleInfiltrationUpdate;
+		bInfiltrationChanged = true;
 	}
+
+	// Check halt points against the (possibly updated) infiltration every frame, so a halt point crossed
+	// while the Avenger was flying still pauses once it lands (including the final 200% one).
+	InfiltrationHaltIndex = -1;
 	StrategyMap = `HQPRES.StrategyMap2D;
 	if (StrategyMap != none && StrategyMap.m_eUIState != eSMS_Flight)
 	{
-		if (UpdateSquad != none)  
-		{
-			InfiltrationHaltIndex = HasPassedAvailableInfiltrationHaltPoint(UpdateSquad.CurrentInfiltration);
-			if (InfiltrationHaltIndex >= 0)
-			{
-				ShouldPause = true;
-				UpdateSquad.InfiltrationPointPassed[InfiltrationHaltIndex] = true;
-			}
-		}
+		InfiltrationHaltIndex = HasPassedAvailableInfiltrationHaltPoint(NewInfiltration);
+		ShouldPause = InfiltrationHaltIndex >= 0;
 	}
-	if (UpdateState.GetNumGameStateObjects() > 0)
+
+	if (bInfiltrationChanged || ShouldPause)
+	{
+		UpdateState = class'XComGameStateContext_ChangeContainer'.static.CreateChangeState("Update Infiltration Progress");
+		UpdateSquad = XComGameState_LWPersistentSquad(UpdateState.ModifyStateObject(class'XComGameState_LWPersistentSquad', ObjectID));
+		UpdateSquad.CurrentInfiltration = NewInfiltration;
+		if (ShouldPause)
+		{
+			UpdateSquad.InfiltrationPointPassed[InfiltrationHaltIndex] = true;
+		}
 		`XCOMGAME.GameRuleset.SubmitGameState(UpdateState);
-	else
-		`XCOMHISTORY.CleanupPendingGameState(UpdateState);
+	}
 
 	if (AllowPause && ShouldPause)
 	{

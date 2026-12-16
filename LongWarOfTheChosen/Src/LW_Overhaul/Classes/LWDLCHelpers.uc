@@ -9,6 +9,9 @@ class LWDLCHelpers extends object config(LW_Overhaul);
 
 var config array<name> AlienRulerTags;
 
+// Unit value set by SetOnMissionStatus when it pauses a running heal project, so only that pause gets undone later
+const HEAL_PAUSED_FOR_MISSION_VALUE = 'LW_HealPausedForMission';
+
 static function bool IsAlienHuntersNarrativeEnabled()
 {
     local XComGameStateHistory History;
@@ -430,13 +433,131 @@ static function SetOnMissionStatus(XComGameState_Unit UnitState, XComGameState N
 		HealProject = GetHealProject(UnitState.GetReference());
 		if (HealProject != none)
 		{
+			// Check the NewGameState copy: emptying a liaison slot above may have just resumed it.
 			HealProject = XComGameState_HeadquartersProjectHealSoldier(NewGameState.ModifyStateObject(class'XComGameState_HeadquartersProjectHealSoldier', HealProject.ObjectID));
+
+			// Only flag projects that were actually running, so ResumeHealProjectPausedForMission never resumes
+			// a heal project that something else (e.g. another mod) had paused.
+			if (HealProject.CompletionDateTime.m_iYear != 9999)
+			{
+				UnitState.SetUnitFloatValue(HEAL_PAUSED_FOR_MISSION_VALUE, 1, eCleanup_Never);
+			}
 			HealProject.PauseProject();
 		}
 //	}
 
 	UnitState.SetStatus(eStatus_CovertAction);
 	class'Helpers_LW'.static.UpdateUnitWillRecoveryProject(UnitState);
+}
+
+// Undoes the heal project pause from SetOnMissionStatus when a unit comes back from a mission or stops being a liaison.
+// Only resumes the project if SetOnMissionStatus paused a running project, so heal projects that other mods
+// deliberately keep paused are left alone. UnitState must be the copy in NewGameState.
+// Returns true if the unit has a heal project (the caller decides what status to set).
+static function bool ResumeHealProjectPausedForMission(XComGameState_Unit UnitState, XComGameState NewGameState)
+{
+	local XComGameState_HeadquartersProjectHealSoldier HealProject;
+	local UnitValue PausedValue;
+
+	HealProject = GetHealProject(UnitState.GetReference());
+
+	if (UnitState.GetUnitValue(HEAL_PAUSED_FOR_MISSION_VALUE, PausedValue))
+	{
+		UnitState.ClearUnitValue(HEAL_PAUSED_FOR_MISSION_VALUE);
+
+		if (HealProject != none)
+		{
+			HealProject = XComGameState_HeadquartersProjectHealSoldier(NewGameState.ModifyStateObject(class'XComGameState_HeadquartersProjectHealSoldier', HealProject.ObjectID));
+			// Post-mission healing may have already restarted it if the unit was wounded again
+			if (HealProject.CompletionDateTime.m_iYear == 9999)
+			{
+				HealProject.ResumeProject();
+			}
+		}
+	}
+
+	return HealProject != none;
+}
+
+// Fixes soldiers stuck in a Psi Lab slot without training. The Psi Lab slot UI only offers to remove a soldier whose
+// status is PsiTesting or PsiTraining, and vanilla's EmptyStopProjectFn also needs a psi training project. A soldier
+// left in the slot with any other status, or without a project, is not training and can't be removed.
+// Pauses their psi project (if any), empties the slot and restores a sensible status. Logs each fix so the
+// underlying cause can be tracked down.
+static function RepairStuckPsiLabSlots()
+{
+	local XComGameState NewGameState;
+	local XComGameState_HeadquartersXCom XComHQ;
+	local XComGameState_FacilityXCom FacilityState;
+	local XComGameState_StaffSlot SlotState;
+	local XComGameState_Unit UnitState;
+	local XComGameState_HeadquartersProjectPsiTraining PsiProjectState;
+	local ESoldierStatus Status;
+	local int SlotIndex;
+
+	XComHQ = `XCOMHQ;
+	FacilityState = XComHQ.GetFacilityByName('PsiChamber');
+	if (FacilityState == none)
+	{
+		return;
+	}
+
+	for (SlotIndex = 0; SlotIndex < FacilityState.StaffSlots.Length; ++SlotIndex)
+	{
+		SlotState = FacilityState.GetStaffSlot(SlotIndex);
+		if (SlotState == none || !SlotState.IsSoldierSlot() || SlotState.IsSlotEmpty())
+		{
+			continue;
+		}
+
+		UnitState = SlotState.GetAssignedStaff();
+		if (UnitState == none)
+		{
+			continue;
+		}
+
+		Status = UnitState.GetStatus();
+		PsiProjectState = XComHQ.GetPsiTrainingProject(UnitState.GetReference());
+		if ((Status == eStatus_PsiTesting || Status == eStatus_PsiTraining) && PsiProjectState != none)
+		{
+			continue; // Training normally (or paused in a way the UI can handle)
+		}
+
+		`LOG("RepairStuckPsiLabSlots: removing" @ UnitState.GetFullName() @ "from Psi Lab slot" @ SlotIndex
+			@ "- status:" @ GetEnum(Enum'ESoldierStatus', Status) @ "- has psi project:" @ string(PsiProjectState != none), , 'LWOTC');
+
+		if (NewGameState == none)
+		{
+			NewGameState = class'XComGameStateContext_ChangeContainer'.static.CreateChangeState("Repair stuck Psi Lab slots");
+		}
+
+		if (PsiProjectState != none)
+		{
+			PsiProjectState = XComGameState_HeadquartersProjectPsiTraining(NewGameState.ModifyStateObject(class'XComGameState_HeadquartersProjectPsiTraining', PsiProjectState.ObjectID));
+			PsiProjectState.bForcePaused = true;
+		}
+
+		SlotState = XComGameState_StaffSlot(NewGameState.ModifyStateObject(class'XComGameState_StaffSlot', SlotState.ObjectID));
+		SlotState.EmptySlot(NewGameState); // Sets the unit's status to Active
+
+		// Keep statuses that EmptySlot shouldn't overwrite
+		UnitState = XComGameState_Unit(NewGameState.ModifyStateObject(class'XComGameState_Unit', UnitState.ObjectID));
+		if (Status == eStatus_CovertAction || Status == eStatus_Healing)
+		{
+			UnitState.SetStatus(Status);
+		}
+		else if (UnitState.IsInjured() && UnitState.HasHealingProject())
+		{
+			UnitState.SetStatus(eStatus_Healing);
+		}
+	}
+
+	if (NewGameState != none)
+	{
+		// Update project rates for the staffing change
+		XComHQ.HandlePowerOrStaffingChange(NewGameState);
+		`XCOMGAME.GameRuleset.SubmitGameState(NewGameState);
+	}
 }
 
 //helper to retrieve spark heal project -- note that we can't retrieve the proper project, since it is in the DLC3.u
