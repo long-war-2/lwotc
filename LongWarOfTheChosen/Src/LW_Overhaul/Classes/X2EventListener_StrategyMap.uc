@@ -418,11 +418,26 @@ static function GetMissionSiteUIButtonToolTip(out string Title, out string Body,
 static function EventListenerReturn StopFirstPOISpawn(Object EventData, Object EventSource, XComGameState NewGameState, Name InEventID, Object CallbackData)
 {
 	local XComGameState_HeadquartersResistance ResHQ;
-	
+	local bool bSubmit;
+
 	ResHQ = XComGameState_HeadquartersResistance(`XCOMHISTORY.GetSingleGameStateObjectForClass(class'XComGameState_HeadquartersResistance'));
+	if (ResHQ.bFirstPOISpawned)
+		return ELR_NoInterrupt;
+
+	// Set the flag in a new game state rather than on the History copy. Use the event's game state if it's still pending.
+	if (NewGameState == none || NewGameState.HistoryIndex != -1)
+	{
+		NewGameState = class'XComGameStateContext_ChangeContainer'.static.CreateChangeState("Stop first POI spawn");
+		bSubmit = true;
+	}
+	ResHQ = XComGameState_HeadquartersResistance(NewGameState.ModifyStateObject(class'XComGameState_HeadquartersResistance', ResHQ.ObjectID));
 	ResHQ.bFirstPOISpawned = true;
-	
-	return ELR_NoInterrupt;	
+
+	// Only submit a state we created; the event's own pending state is submitted by whoever triggered the event
+	if (bSubmit)
+		`GAMERULES.SubmitGameState(NewGameState);
+
+	return ELR_NoInterrupt;
 }
 
 // This function cleans up some weird objective states by firing specific events
