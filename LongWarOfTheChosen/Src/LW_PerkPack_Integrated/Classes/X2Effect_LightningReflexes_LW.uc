@@ -22,7 +22,8 @@ function RegisterForEvents(XComGameState_Effect EffectGameState)
 
 static function EventListenerReturn IncomingReactionFireCheck(Object EventData, Object EventSource, XComGameState GameState, name EventID, Object CallbackData)
 {
-	local XComGameState_Unit			AttackingUnit, DefendingUnit, OwnerUnit;
+	local XComGameState_Unit			AttackingUnit, DefendingUnit, OwnerUnit, CounterUnit;
+	local XComGameState					CounterGameState;
 	local XComGameState_Ability			ActivatedAbilityState;
 	local XComGameState_Ability			LightningReflexesAbilityState;
 	local XComGameStateContext_Ability	AbilityContext;
@@ -48,9 +49,13 @@ static function EventListenerReturn IncomingReactionFireCheck(Object EventData, 
 					StandardAim = X2AbilityToHitCalc_StandardAim(ActivatedAbilityState.GetMyTemplate().AbilityToHitCalc);
 					if (StandardAim != none && StandardAim.bReactionFire)
 					{
-						// Update the Lightning Reflexes counter
+						// Update the Lightning Reflexes counter. The attack's state has already been submitted, so record
+						// it in a new game state rather than on the History copy of the unit.
 						DefendingUnit.GetUnitValue('LW2WotC_LightningReflexes_Counter', LightningReflexesCounterValue);
-						DefendingUnit.SetUnitFloatValue ('LW2WotC_LightningReflexes_Counter', LightningReflexesCounterValue.fValue + 1, eCleanup_BeginTurn);
+						CounterGameState = class'XComGameStateContext_ChangeContainer'.static.CreateChangeState("Lightning Reflexes counter");
+						CounterUnit = XComGameState_Unit(CounterGameState.ModifyStateObject(class'XComGameState_Unit', DefendingUnit.ObjectID));
+						CounterUnit.SetUnitFloatValue ('LW2WotC_LightningReflexes_Counter', LightningReflexesCounterValue.fValue + 1, eCleanup_BeginTurn);
+						`TACTICALRULES.SubmitGameState(CounterGameState);
 
 						`PPTRACE ("IRFC HIT, TRIGGERING:" @ string(LightningReflexesCounterValue.fValue));
 
