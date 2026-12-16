@@ -431,6 +431,8 @@ static function UpdateMissionData(XComGameState_MissionSite MissionSite)
 		
 		// Tedster: add call to update infiltration when the mission data is being refreshed.
 		InfiltratingSquad.UpdateInfiltrationState(false);
+		// UpdateInfiltrationState submits a new version of the squad, so re-fetch it
+		InfiltratingSquad = XComGameState_LWPersistentSquad(`XCOMHISTORY.GetGameStateForObjectID(InfiltratingSquad.ObjectID));
 		InfiltrationAlertModifier = InfiltratingSquad.GetAlertnessModifierForCurrentInfiltration(); // this submits its own gamestate update
 		AlertLevel += InfiltrationAlertModifier;
 	}
