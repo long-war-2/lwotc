@@ -12,11 +12,10 @@ var config int LISTENER_PRIORITY;
 // Black market stuff
 var config array<float> BLACK_MARKET_PROFIT_MARGIN;
 
-var config int BLACK_MARKET_2ND_SOLDIER_FL;
-var config int BLACK_MARKET_3RD_SOLDIER_FL;
+var config array<int> BLACK_MARKET_SOLDIER_FORCE_LEVELS;
 var config float BLACK_MARKET_PERSONNEL_INFLATION_PER_FORCE_LEVEL;
 var config float BLACK_MARKET_SOLDIER_DISCOUNT;
-var config bool BLACK_MARKET_DOUBLE_SOLDIERS;
+var config array<name> BLACK_MARKET_INTEREST_EXCLUSIONS;
 var config bool DISABLE_STARTING_REGION_CHECKS;
 var config int MIN_STARTING_REGION_LINKS;
 var config int MAX_STARTING_REGION_LINKS;
@@ -554,9 +553,6 @@ static function EventListenerReturn OnBlackMarketGoodsReset(Object EventData, Ob
 	local array<XComGameState_Item> ItemList;
 	local ArtifactCost ResourceCost;
 	local XComGameState_HeadquartersAlien AlienHQ;
-	//local array<StateObjectReference> AllItems, InterestCandidates;
-	//local name InterestName;
-	//local int i,k;
 
 	BlackMarket = XComGameState_BlackMarket(EventData);
 
@@ -579,6 +575,10 @@ static function EventListenerReturn OnBlackMarketGoodsReset(Object EventData, Ob
 	BlackMarket = XComGameState_BlackMarket(NewGameState.ModifyStateObject(class'XComGameState_BlackMarket', BlackMarket.ObjectID));
 	History = `XCOMHISTORY;
 	bStartState = (NewGameState.GetContext().IsStartState());
+
+	// Do this before rolling loot, since RollForBlackMarketLoot skips anything
+	// the black market is interested in.
+	RemoveExcludedBlackMarketInterests(BlackMarket);
 
 	StratMgr = class'X2StrategyElementTemplateManager'.static.GetStrategyElementTemplateManager();
 	BlackMarket.ForSaleItems.Length = 0;
@@ -729,6 +729,70 @@ static function EventListenerReturn OnBlackMarketGoodsReset(Object EventData, Ob
 	}
 
 	return ELR_NoInterrupt;
+}
+
+// Removes any templates in BLACK_MARKET_INTEREST_EXCLUSIONS from the black market's
+// interests, replacing each with another random sellable item (mirroring
+// XComGameState_BlackMarket.SetInterests), then rebuilds the buy prices since the
+// interest multiplier has already been applied to them.
+static function RemoveExcludedBlackMarketInterests(XComGameState_BlackMarket BlackMarket)
+{
+	local XComGameStateHistory History;
+	local XComGameState_HeadquartersXCom XComHQ;
+	local XComGameState_Item ItemState;
+	local array<StateObjectReference> Candidates;
+	local name InterestName;
+	local int NumRemoved, i, j;
+
+	if (default.BLACK_MARKET_INTEREST_EXCLUSIONS.Length == 0)
+		return;
+
+	for (i = BlackMarket.InterestTemplates.Length - 1; i >= 0; i--)
+	{
+		if (default.BLACK_MARKET_INTEREST_EXCLUSIONS.Find(BlackMarket.InterestTemplates[i]) != INDEX_NONE)
+		{
+			BlackMarket.InterestTemplates.Remove(i, 1);
+			NumRemoved++;
+		}
+	}
+
+	if (NumRemoved == 0)
+		return;
+
+	History = `XCOMHISTORY;
+	XComHQ = XComGameState_HeadquartersXCom(History.GetSingleGameStateObjectForClass(class'XComGameState_HeadquartersXCom'));
+
+	// Candidates are sellable items that aren't excluded or already an interest
+	Candidates = XComHQ.GetTradingPostItems();
+	for (i = Candidates.Length - 1; i >= 0; i--)
+	{
+		ItemState = XComGameState_Item(History.GetGameStateForObjectID(Candidates[i].ObjectID));
+		if (ItemState == none ||
+			default.BLACK_MARKET_INTEREST_EXCLUSIONS.Find(ItemState.GetMyTemplateName()) != INDEX_NONE ||
+			BlackMarket.InterestTemplates.Find(ItemState.GetMyTemplateName()) != INDEX_NONE)
+		{
+			Candidates.Remove(i, 1);
+		}
+	}
+
+	for (i = 0; i < NumRemoved && Candidates.Length > 0; i++)
+	{
+		ItemState = XComGameState_Item(History.GetGameStateForObjectID(Candidates[`SYNC_RAND_STATIC(Candidates.Length)].ObjectID));
+		InterestName = ItemState.GetMyTemplateName();
+		BlackMarket.InterestTemplates.AddItem(InterestName);
+
+		for (j = Candidates.Length - 1; j >= 0; j--)
+		{
+			ItemState = XComGameState_Item(History.GetGameStateForObjectID(Candidates[j].ObjectID));
+			if (ItemState.GetMyTemplateName() == InterestName)
+			{
+				Candidates.Remove(j, 1);
+			}
+		}
+	}
+
+	BlackMarket.BuyPrices.Length = 0;
+	BlackMarket.UpdateBuyPrices();
 }
 
 // Pre end-of month processing. The HQ object responsible for triggering end of month gets ticked before our outposts, so
