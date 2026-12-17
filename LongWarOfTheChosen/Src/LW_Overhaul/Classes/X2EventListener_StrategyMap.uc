@@ -614,31 +614,17 @@ static function EventListenerReturn OnBlackMarketGoodsReset(Object EventData, Ob
 	// Dudes, one each per month
 	PersonnelRewardNames.AddItem('Reward_Scientist');
 	PersonnelRewardNames.AddItem('Reward_Engineer');
-	PersonnelRewardNames.AddItem('Reward_Soldier');
-	if(default.BLACK_MARKET_DOUBLE_SOLDIERS)
-	{
-		PersonnelRewardNames.AddItem('Reward_Soldier');
-	}
 
+	// One soldier for each configured force level that has been reached
 	AlienHQ = XComGameState_HeadquartersAlien(History.GetSingleGameStateObjectForClass(class'XComGameState_HeadquartersAlien'));
-	if (AlienHQ.GetForceLevel() >= default.BLACK_MARKET_2ND_SOLDIER_FL)
+	for (idx = 0; idx < default.BLACK_MARKET_SOLDIER_FORCE_LEVELS.Length; idx++)
 	{
-		PersonnelRewardNames.AddItem('Reward_Soldier');
-		if(default.BLACK_MARKET_DOUBLE_SOLDIERS)
+		if (AlienHQ.GetForceLevel() >= default.BLACK_MARKET_SOLDIER_FORCE_LEVELS[idx])
 		{
 			PersonnelRewardNames.AddItem('Reward_Soldier');
 		}
 	}
 
-	if (AlienHQ.GetForceLevel() >= default.BLACK_MARKET_3RD_SOLDIER_FL)
-{
-		PersonnelRewardNames.AddItem('Reward_Soldier');
-		if(default.BLACK_MARKET_DOUBLE_SOLDIERS)
-		{
-			PersonnelRewardNames.AddItem('Reward_Soldier');
-		}
-	}
-	
 	for (idx=0; idx < PersonnelRewardNames.Length; idx++)
 	{
 		ForSaleItem = EmptyForSaleItem;
