@@ -717,9 +717,8 @@ static function EventListenerReturn OnBlackMarketGoodsReset(Object EventData, Ob
 	return ELR_NoInterrupt;
 }
 
-// Removes any templates in BLACK_MARKET_INTEREST_EXCLUSIONS from the black market's
-// interests, replacing each with another random sellable item (mirroring
-// XComGameState_BlackMarket.SetInterests), then rebuilds the buy prices since the
+// Removes any templates in BLACK_MARKET_INTEREST_EXCLUSIONS from the black market's interests,
+// replacing each with another random sellable item, then rebuilds the buy prices since the
 // interest multiplier has already been applied to them.
 static function RemoveExcludedBlackMarketInterests(XComGameState_BlackMarket BlackMarket)
 {
