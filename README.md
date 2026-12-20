@@ -114,9 +114,9 @@ the issue.
 
 All contributions are welcome, but bug fixes are _extremely_ welcome!
 
-### No AI Policy
+### AI Policy
 
-PRs that modify code and are authored using an LLM/AI are not accepted.
+PRs should be human reviewed and confirmed to work. Any AI generated code will be subject to stringent review and the author must be able to explain exactly what everything does. "AI Slop" with no supporting explanation/verification will not be accepted.
 
 ## Acknowledgements
 
