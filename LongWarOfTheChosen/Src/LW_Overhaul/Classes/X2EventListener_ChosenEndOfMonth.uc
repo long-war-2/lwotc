@@ -56,9 +56,10 @@ static function EventListenerReturn LW_ChosenEOM_Listener(Object EventData, Obje
         if(ChosenState.bMetXCom != true || ChosenState.bDefeated == true)
             continue;
 
+        ChosenState = XComGameState_AdventChosen(NewGameState.ModifyStateObject(class'XComGameState_AdventChosen', ChosenState.ObjectID));
+
         if(FactionState.bFirstFaction)
         {
-            ChosenState = XComGameState_AdventChosen(NewGameState.ModifyStateObject(class'XComGameState_AdventChosen', ChosenState.ObjectID));
             `LWTrace("Adding" @ default.STARTING_CHOSEN_KNOWLEDGE_GAIN @ "To Chosen" @ `SHOWVAR(ChosenState.GetMyTemplateName()));
             ChosenState.ModifyKnowledgeScore(NewGameState, default.STARTING_CHOSEN_KNOWLEDGE_GAIN);
         }
