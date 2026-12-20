@@ -89,16 +89,16 @@ simulated protected function OnEffectAdded(const out EffectAppliedData ApplyEffe
 		InventorySlot = EquipmentTemplate.InventorySlot;
 
 	if(bReplaceExistingItemOnly)
-		OldItemState = GetItem(UnitState, ExistingItemName);
+		OldItemState = GetItem(UnitState, ExistingItemName, NewGameState);
 	else
-		OldItemState = GetItem(UnitState, UseItemName);
+		OldItemState = GetItem(UnitState, UseItemName, NewGameState);
 
 	if(OldItemState == none && !bReplaceExistingItemOnly)
 	{
 		//check and see if any of the alternative options are available to replace before adding a new item
 		foreach AlternativeItemNames(AltItemName)
 		{
-			OldItemState = GetItem(UnitState, AltItemName);
+			OldItemState = GetItem(UnitState, AltItemName, NewGameState);
 			if(OldItemState != none)
 			{
 				UseItemName = AltItemName;
@@ -132,6 +132,8 @@ simulated protected function OnEffectAdded(const out EffectAppliedData ApplyEffe
 
 		if(bReplaceExistingItemOnly)
 		{
+			OldItemState = XComGameState_Item(NewGameState.ModifyStateObject(OldItemState.Class, OldItemState.ObjectID));
+
 			//transfer ammo information over
 			NewItemState.Ammo = OldItemState.Ammo;
 			NewItemState.MergedItemCount = OldItemState.MergedItemCount;
@@ -357,8 +359,8 @@ simulated function OnEffectRemoved(const out EffectAppliedData ApplyEffectParame
 
 	if(UnitState == none)
 	{
-		`LWTrace("X2Effect_TemporaryItem cleanup: Unit not found in passed gamestate, grabbing from History");
-		UnitState = XComGameState_Unit(`XCOMHISTORY.GetGameStateForObjectID(ApplyEffectParameters.TargetStateObjectRef.ObjectID));
+		`LWTrace("X2Effect_TemporaryItem cleanup: Unit not found in passed gamestate, adding it");
+		UnitState = XComGameState_Unit(NewGameState.ModifyStateObject(class'XComGameState_Unit', ApplyEffectParameters.TargetStateObjectRef.ObjectID));
 	}
 
 	ClearTemporaryItems(EffectState, NewGameState, UnitState);
@@ -366,7 +368,8 @@ simulated function OnEffectRemoved(const out EffectAppliedData ApplyEffectParame
 	super.OnEffectRemoved(ApplyEffectParameters, NewGameState, bCleansed, RemovedEffectState);
 }
 
-// Deprecated function
+// Deprecated - now using OnEffectRemoved and UnitEndedTacticalPlay instead.
+/*
 static function EventListenerReturn OnTacticalGameEnd(Object EventData, Object EventSource, XComGameState GameState, Name EventID, Object CallbackData)
 {
 	local XComGameState				NewGameState;
@@ -389,6 +392,7 @@ static function EventListenerReturn OnTacticalGameEnd(Object EventData, Object E
 
 	return ELR_NoInterrupt;
 }
+*/
 
 // let's handle this function too so we can cover all possible things
 function UnitEndedTacticalPlay(XComGameState_Effect EffectState, XComGameState_Unit UnitState)
@@ -399,7 +403,7 @@ function UnitEndedTacticalPlay(XComGameState_Effect EffectState, XComGameState_U
 	`LWTrace("UnitEndedTacticalPlay called on TemporaryItemEffect");
 	
 	TemporaryEffectState = XComGameState_Effect_TemporaryItem(EffectState);
-	NewGameState = UnitState.GetParentGameState();
+	NewGameState = UnitState.GetParentGameState(); // This state is always pending with the Unit in it already.
 
 	if (TemporaryEffectState != none)
 	{
@@ -413,100 +417,58 @@ function UnitEndedTacticalPlay(XComGameState_Effect EffectState, XComGameState_U
 }
 
 
-static function ClearTemporaryItems(XComGameState_Effect_TemporaryItem EffectState, XComGameState NewGameState, XComGameState_Unit OriginalUnitState)
+// UnitState must belong to NewGameState, since its inventory gets modified here.
+static function ClearTemporaryItems(XComGameState_Effect_TemporaryItem EffectState, XComGameState NewGameState, XComGameState_Unit UnitState)
 {
-	local XComGameStateHistory		History;
 	local StateObjectReference		ItemRef;
-	local XComGameState_Item		ItemState;
-	local XComGameState_Unit		UnitState;
 	local UnitValue					ItemUnitValue;
-	local bool						bDontRemove;
-
-	History = `XCOMHISTORY;
 
 	//`LWTrace("ClearTemporaryItems called, TemporaryItems length:" @ EffectState.TemporaryItems.length);
 
-	foreach EffectState.TemporaryItems(ItemRef)
+	if (UnitState != none)
 	{
-		bDontRemove = false;
-
-		//`LWTrace("Checking item" @ItemRef.ObjectId);
-		if (ItemRef.ObjectID > 0)
+		foreach EffectState.TemporaryItems(ItemRef)
 		{
-			//`LWTrace("ItemRef Found");
-			ItemState = XComGameState_Item(NewGameState.GetGameStateForObjectID(ItemRef.ObjectID));
-
-			if(ItemState == none)
-			{
-				`LWTrace("Grabbing ItemState from History instead");
-				ItemState = XComGameState_Item(History.GetGameStateForObjectID(ItemRef.ObjectID));
-			}
-
-			if (ItemState != none)
-			{
-				//`LWTrace("ItemState Found in History");
-
-				// Hardcoding this handling here since this one always will fail to be removed.
-				if(ItemState.GetMyTemplateName() == 'EvacFlare')
-				{
-					continue;
-				}
-
-				UnitState = OriginalUnitState;
-
-				if(UnitState == none)
-				{
-					`LWTrace("UnitState not passed to ClearTemporaryItems; grabbing from History");
-					UnitState = XComGameState_Unit(History.GetGameStateForObjectID(ItemState.OwnerStateObject.ObjectID));
-				}
-
-				if (UnitState != none)
-				{
-					//`LWTrace("Unit owner found, removing");
-
-					if(UnitState.RemoveItemFromInventory(ItemState)) // Remove the item from the unit's inventory
-					{
-						`LWTrace("Item removed from Unit");
-					}
-					else
-					{
-						bDontRemove = true;
-						`LWTrace("Item not removed for some reason!");
-					}
-				}
-				else
-				{
-					`LWTrace("TemporaryItem: Owner not found");
-				}
-
-				if(!bDontRemove)
-				{
-					// Remove the temporary item's gamestate object from history
-					NewGameState.RemoveStateObject(ItemRef.ObjectID);
-				}
-			}
+			RemoveTemporaryItem(ItemRef.ObjectID, UnitState, NewGameState);
 		}
-	}
 
-	// catch multi phase missions
-	if(EffectState.TemporaryItems.length == 0)
-	{
-		UnitState = XComGameState_Unit(History.GetGameStateForObjectID(OriginalUnitState.ObjectID));
-
-		UnitState.GetUnitValue(GetItemUnitValueName_Static(EffectState.GetX2Effect().EffectName), ItemUnitValue);
-
-		//`LWTrace("Item found from UnitValue:" @ItemUnitValue.fValue);
-
-		if(ItemUnitValue.fValue > 0)
+		// catch multi phase missions, where the new effect state doesn't know about the item
+		if (EffectState.TemporaryItems.Length == 0 && UnitState.GetUnitValue(GetItemUnitValueName_Static(EffectState.GetX2Effect().EffectName), ItemUnitValue))
 		{
-			ItemState = XComGameState_Item(History.GetGameStateForObjectID(ItemUnitValue.fValue));
-			UnitState.RemoveItemFromInventory(ItemState);
-			NewGameState.RemoveStateObject(ItemState.ObjectID);
+			//`LWTrace("Item found from UnitValue:" @ItemUnitValue.fValue);
+			RemoveTemporaryItem(int(ItemUnitValue.fValue), UnitState, NewGameState);
 		}
 	}
 
 	// Remove this gamestate object from history
 	NewGameState.RemoveStateObject(EffectState.ObjectID);
+}
+
+// Removes a temporary item, both from the unit's inventory and from the game state.
+static protected function RemoveTemporaryItem(int ItemObjectID, XComGameState_Unit UnitState, XComGameState NewGameState)
+{
+	local XComGameState_Item ItemState;
+
+	// Leave the item alone if the unit doesn't have it, e.g. because it was already removed
+	if (ItemObjectID <= 0 || UnitState.InventoryItems.Find('ObjectID', ItemObjectID) == INDEX_NONE)
+		return;
+
+	ItemState = XComGameState_Item(`XCOMHISTORY.GetGameStateForObjectID(ItemObjectID));
+	if (ItemState == none)
+		return;
+
+	// Units keep their evac flare between missions, GrantEvacFlare only adds one if it's missing.
+	if (ItemState.GetMyTemplateName() == 'EvacFlare')
+		return;
+
+	ItemState = XComGameState_Item(NewGameState.ModifyStateObject(ItemState.Class, ItemObjectID));
+	if (!UnitState.RemoveItemFromInventory(ItemState, NewGameState))
+	{
+		// Items with no size are refused, so remove the reference directly
+		UnitState.InventoryItems.RemoveItem(ItemState.GetReference());
+	}
+
+	NewGameState.RemoveStateObject(ItemObjectID);
 }
 
 // borrowed from XMB
