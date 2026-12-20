@@ -159,7 +159,7 @@ simulated function AddUtilityItem(XComGameState_Unit NewUnit, X2ItemTemplate Ite
 	NewUnit.AddItemToInventory(ItemState, InvSlotEnum, NewGameState);
 	NewUnit.bIgnoreItemEquipRestrictions = false;
 
-	NewUnit.SetUnitFloatValue(GetUnitValueName(EffectName), ItemState.ObjectID, eCleanup_BeginTacticalChain);
+	NewUnit.SetUnitFloatValue(GetUnitValueName(name(EffectName $ DataName)), ItemState.ObjectID, eCleanup_BeginTacticalChain);
 
 	// Update the unit's visualizer to include the new item
 	// Note: Normally this should be done in an X2Action, but since this effect is normally used in
@@ -255,49 +255,45 @@ simulated function InitAbility(X2AbilityTemplate AbilityTemplate, XComGameState_
 
 simulated function OnEffectRemoved(const out EffectAppliedData ApplyEffectParameters, XComGameState NewGameState, bool bCleansed, XComGameState_Effect RemovedEffectState)
 {
-	local UnitValue ItemUnitValue;
-	local XComGameState_Unit UnitState;
-	local XComGameState_Item ItemState;
-
-	if (RemovedEffectState.CreatedObjectReference.ObjectID > 0)
-		NewGameState.RemoveStateObject(RemovedEffectState.CreatedObjectReference.ObjectID);
-	else
-	{
-		UnitState = XComGameState_Unit(`XCOMHISTORY.GetGameStateForObjectID(ApplyEffectParameters.TargetStateObjectRef.ObjectID));
-		UnitState.GetUnitValue(GetUnitValueName(EffectName), ItemUnitValue);
-
-		if(ItemUnitValue.fValue > 0)
-		{
-			ItemState = XComGameState_Item(`XCOMHISTORY.GetGameStateForObjectID(ItemUnitValue.fValue));
-			UnitState.RemoveItemFromInventory(ItemState);
-			NewGameState.RemoveStateObject(ItemState.ObjectID);
-		}
-	}
-
+	RemoveAddedItem(RemovedEffectState, XComGameState_Unit(NewGameState.GetGameStateForObjectID(ApplyEffectParameters.TargetStateObjectRef.ObjectID)), NewGameState);
 }
 
 function UnitEndedTacticalPlay(XComGameState_Effect EffectState, XComGameState_Unit UnitState)
 {
-	local XComGameState NewGameState;
-	local UnitValue ItemUnitValue;
+	RemoveAddedItem(EffectState, UnitState, UnitState.GetParentGameState());
+}
+
+// Removes the item this effect added, both from the unit's inventory and from the game state.
+simulated protected function RemoveAddedItem(XComGameState_Effect EffectState, XComGameState_Unit UnitState, XComGameState NewGameState)
+{
 	local XComGameState_Item ItemState;
+	local UnitValue ItemUnitValue;
+	local int ItemObjectID;
 
-	NewGameState = UnitState.GetParentGameState();
+	if (UnitState == none)
+		return;
 
-	if (EffectState.CreatedObjectReference.ObjectID > 0)
-		NewGameState.RemoveStateObject(EffectState.CreatedObjectReference.ObjectID);
-	else
+	ItemObjectID = EffectState.CreatedObjectReference.ObjectID;
+
+	// Effect gets nuked by tactical-to-tactical transfers, so check the unit value if we need to.
+	if (ItemObjectID <= 0)
 	{
-		UnitState.GetUnitValue(GetUnitValueName(EffectName), ItemUnitValue);
-
-		if(ItemUnitValue.fValue > 0)
-		{
-			ItemState = XComGameState_Item(`XCOMHISTORY.GetGameStateForObjectID(ItemUnitValue.fValue));
-			UnitState.RemoveItemFromInventory(ItemState);
-			NewGameState.RemoveStateObject(ItemState.ObjectID);
-		}
+		UnitState.GetUnitValue(GetUnitValueName(name(EffectName $ DataName)), ItemUnitValue);
+		ItemObjectID = int(ItemUnitValue.fValue);
 	}
-	
+
+	ItemState = XComGameState_Item(`XCOMHISTORY.GetGameStateForObjectID(ItemObjectID));
+	if (ItemState == none)
+		return;
+
+	ItemState = XComGameState_Item(NewGameState.ModifyStateObject(ItemState.Class, ItemObjectID));
+	if (!UnitState.RemoveItemFromInventory(ItemState, NewGameState))
+	{
+		// Items with no size (e.g. X4) are refused, so remove the reference directly
+		UnitState.InventoryItems.RemoveItem(ItemState.GetReference());
+	}
+
+	NewGameState.RemoveStateObject(ItemObjectID);
 }
 
 static function name GetUnitValueName(name ThisEffectName)
