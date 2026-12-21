@@ -13,6 +13,12 @@ var config int LISTENER_PRIORITY;
 var config array<float> BLACK_MARKET_PROFIT_MARGIN;
 
 var config array<int> BLACK_MARKET_SOLDIER_FORCE_LEVELS;
+// DEPRECATED: replaced by BLACK_MARKET_SOLDIER_FORCE_LEVELS and no longer used by LWOTC.
+// Kept because other mods (e.g. Allies Unknown Squared) read them, and removing
+// them makes those mods crash.
+var config int BLACK_MARKET_2ND_SOLDIER_FL;
+var config int BLACK_MARKET_3RD_SOLDIER_FL;
+var config bool BLACK_MARKET_DOUBLE_SOLDIERS;
 var config float BLACK_MARKET_PERSONNEL_INFLATION_PER_FORCE_LEVEL;
 var config float BLACK_MARKET_SOLDIER_DISCOUNT;
 var config array<name> BLACK_MARKET_INTEREST_EXCLUSIONS;
