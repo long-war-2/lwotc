@@ -3949,6 +3949,7 @@ function RewireTechTree(X2StrategyElementTemplate Template, int Difficulty)
 						{
 							Resources.ItemTemplateName = TechTable[i].ReqItemTemplateName1;
 							Resources.Quantity = TechTable[i].ReqItemCost1 * TechTable[i].ReqItemCost2;
+							TechTemplate.InstantRequirements.RequiredItemQuantities.Length = 0;
 							TechTemplate.InstantRequirements.RequiredItemQuantities.AddItem(Resources);
 							TechTemplate.bCheckForceInstant = true;
 						}
