@@ -40,8 +40,8 @@ function static int GetVersionNumber(optional out int Major, optional out int Mi
 {
     Major = default.MajorVersion;
     Minor = default.MinorVersion;
-    Build = 0; //class'LWBuildNumber'.const.BuildNumber;
-    return (default.MajorVersion * 100000000) + (default.MinorVersion * 1000000) + 0; //class'LWBuildNumber'.const.BuildNumber;
+    Build = default.PatchVersion;
+    return (default.MajorVersion * 100000000) + (default.MinorVersion * 1000000) + default.PatchVersion; //class'LWBuildNumber'.const.BuildNumber;
 }
 
 defaultproperties
