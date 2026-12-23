@@ -394,6 +394,9 @@ LocHelpText="近接攻撃を受け流し、コンバットナイフで反撃で�
 LocFlyOverText="闘争心"
 LocPromotionPopupText="<Bullet/>ターン開始後、最初の近接攻撃を高い確率で受け流し、コンバットナイフで反撃する。<br/><Bullet/>また、兵士は回避<ABILITY:COMBATIVES_DODGE_LW/>を得る。"
 
+[FlushDamage X2AbilityTemplate]
+LocFriendlyName="フラッシュ"
+
 [Flush X2AbilityTemplate]
 LocFriendlyName="フラッシュ"
 LocLongDescription="与えるダメージはわずか、あるいはゼロだが、命中すればターゲットの防御と回避にペナルティを与え位置を変えさせる事ができる命中率ボーナス付きの特殊射撃。"

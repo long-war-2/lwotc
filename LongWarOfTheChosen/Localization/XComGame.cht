@@ -551,6 +551,9 @@ LocHelpText="你可以用你的近戰武器格擋任何擦傷或未命中的近�
 LocFlyOverText="格鬥術"
 LocPromotionPopupText="<Bullet/> 你將格擋任何擦傷或未命中的近戰攻擊並用你的近戰武器反擊。<br/><Bullet/> 每個敵方回合內對你的首次近戰攻擊獲得+<Ability:COUNTERATTACK_DODGE_AMOUNT_LW/>閃避。<br/><Bullet/> 士兵同樣永久獲得<ABILITY:COMBATIVES_DODGE_LW/>閃避。<br/><Bullet/> 你只能在敵方回合反擊。"
 
+[FlushDamage X2AbilityTemplate]
+LocFriendlyName="衝散"
+
 [Flush X2AbilityTemplate]
 LocFriendlyName="衝散"
 LocLongDescription="一種特殊射擊，增加<Ability:FLUSH_AIM_BONUS>命中，但減少<Ability:FLUSH_DAMAGE_PENALTY>%的傷害。被命中的目標將失去<Ability:FLUSH_DEFENSE_REDUCTION>防禦和<Ability:FLUSH_DODGE_REDUCTION>閃避，並強迫其進行移動。"

@@ -564,6 +564,9 @@ LocPromotionPopupText="<Bullet/> Pararás automáticamente los ataques cuerpo a 
 ; End translated
 
 
+[FlushDamage X2AbilityTemplate]
+LocFriendlyName="Expulsar"
+
 [Flush X2AbilityTemplate]
 LocFriendlyName="Expulsar"
 LocLongDescription="Disparo especial con +<Ability:FLUSH_AIM_BONUS> de impacto pero -<Ability:FLUSH_DAMAGE_PENALTY>% de daño; si lo consigue, confiere -<Ability:FLUSH_DEFENSE_REDUCTION> de defensa y -<Ability:FLUSH_DODGE_REDUCTION> de esquiva al objetivo, y le obliga a que cambie de posición."

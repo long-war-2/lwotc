@@ -499,6 +499,9 @@ LocHelpText="Du kannst Nahkampfangriffe parieren und mit deinem Kampfmesser kont
 LocFlyOverText="Kampffähigkeiten"
 LocPromotionPopupText="<Bullet/> Du parierst sämtliche streifende Nahkampfangriffe und konterst mit deinem Kampfmesser.<br/><Bullet/> Du erhältst +<Ability:COUNTERATTACK_DODGE_AMOUNT_LW/> Ausweichen gegen den ersten Nahkampfangriff einer Runde gegen dich. <br/><Bullet/> Kampffähigkeiten gewährt zudem grundsätzlich <ABILITY:COMBATIVES_DODGE_LW/> Ausweichen."
 
+[FlushDamage X2AbilityTemplate]
+LocFriendlyName="Ausräuchern"
+
 [Flush X2AbilityTemplate]
 LocFriendlyName="Ausräuchern"
 LocLongDescription="Spezialschuss mit einem Zielbonus, der wenig oder keinen Schaden verursacht, beim Ziel aber einen Malus auf Verteidigung und Ausweichen verursacht und es bei einem Treffer zum Positionswechsel zwingt."

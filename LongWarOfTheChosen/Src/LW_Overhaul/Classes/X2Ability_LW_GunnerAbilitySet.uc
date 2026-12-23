@@ -444,6 +444,8 @@ static function X2AbilityTemplate FlushDamage()
 	DamagePenalty.DamageMod = default.FLUSH_DAMAGE_PENALTY;
 	DamagePenalty.ActiveAbility = 'Flush';
     DamagePenalty.BuildPersistentEffect(1, true, false, false);
+	// Not shown as a buff/debuff, but the name is used as the label in the shot damage breakdown.
+	DamagePenalty.SetDisplayInfo(ePerkBuff_Penalty, Template.LocFriendlyName, "", Template.IconImage, false,, Template.AbilitySourceName);
     Template.AddTargetEffect(DamagePenalty);
 
     Template.BuildNewGameStateFn = TypicalAbility_BuildGameState;

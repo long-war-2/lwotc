@@ -394,6 +394,9 @@ LocHelpText="Puoi parare gli attacchi in mischia e contrattaccare con il tuo col
 LocFlyOverText="Agguerrito"
 LocPromotionPopupText="<Bullet/> È molto probabile che tu pari il primo attacco in mischia ai tuoi danni, contrattaccando con il tuo coltello da combattimento.<br/><Bullet/> Il soldato ottiene anche <ABILITY:COMBATIVES_DODGE_LW/> Schivata."
 
+[FlushDamage X2AbilityTemplate]
+LocFriendlyName="Spazzata"
+
 [Flush X2AbilityTemplate]
 LocFriendlyName="Spazzata"
 LocLongDescription="Un colpo speciale con un bonus alla mira, che infligge pochi danni o nessun danno ma conferisce penalità alla difesa e alla schivata del bersaglio e che, se va a segno, lo obbliga a cambiare posizione."

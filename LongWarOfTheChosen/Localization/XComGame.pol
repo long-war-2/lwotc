@@ -448,6 +448,9 @@ LocHelpText="Możesz podczas walki wręcz parować ataki swoim nożem bojowym i 
 LocFlyOverText="Waleczność"
 LocPromotionPopupText="<Bullet/> Sparujesz każdy atak wręcz skierowany przeciwko tobie i wykonasz kontratak swoją bronią białą.<br/><Bullet/> Gracze walczący zapewniają +<Ability:COUNTERATTACK_DODGE_AMOUNT_LW/> uniknięcie pierwszego ataku wręcz skierowanego przeciwko tobie w turze.<br /><Bullet/> Żołnierz zyskuje także unik <ABILITY:COMBATIVES_DODGE_LW/>."
 
+[FlushDamage X2AbilityTemplate]
+LocFriendlyName="Wypłoszenie"
+
 [Flush X2AbilityTemplate]
 LocFriendlyName="Wypłoszenie"
 LocLongDescription="Specjalny strzał z premią do celności, który zadaje niewielkie obrażenia, ale w razie trafienia zmusza cel do zmiany pozycji oraz obniża obronę celu i zmniejsza jego możliwości wykonania uniku."

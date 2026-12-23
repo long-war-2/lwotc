@@ -438,6 +438,9 @@ LocHelpText="Позволяет отражать атаки в ближнем б
 LocFlyOverText="Техника спецназа"
 LocPromotionPopupText="<Bullet/> Солдат парирует любую атаку, наносящую царапину, и контратакует с помощью своего холодного оружия.<br/><Bullet/> Способность дает +<Ability:COUNTERATTACK_DODGE_AMOUNT_LW/> уклонения против первой рукопашной атаки за ход .<br/><Bullet/> Также дает солдату +<ABILITY:COMBATIVES_DODGE_LW/> к уклонению постоянно."
 
+[FlushDamage X2AbilityTemplate]
+LocFriendlyName="Угроза"
+
 [Flush X2AbilityTemplate]
 LocFriendlyName="Угроза"
 LocLongDescription="Особый выстрел с бонусом к меткости, наносящий минимальный или нулевой урон, но заставляющий цель при попадании сменить позицию и дающий ей штрафы к защите и уклонению."

@@ -573,6 +573,9 @@ LocFlyOverText="Contre-attaque"
 LocPromotionPopupText="<Bullet/> Vous parez automatiquement les attaques au corps à corps qui vous écorchent ou vous manquent, et contre-attaquez avec votre <Ability:BOUND_WEAPON_NAME>.<br/><Bullet/> Au début de chaque tour ennemi, vous gagnez +<Ability:COUNTERATTACK_DODGE_AMOUNT_LW/> en esquive contre les attaques au corps à corps. Ce bonus d'esquive est perdu lorsque vous parez une attaque au corps à corps.<br/><Bullet/> Vous gagnez aussi passivement +<ABILITY:COMBATIVES_DODGE_LW/> en esquive.<br/><Bullet/> Vous ne pouvez contre-attaquer que les attaques au corps à corps visant une seule cible."
 ; LWOTC translated
 
+[FlushDamage X2AbilityTemplate]
+LocFriendlyName="Débusquement"
+
 [Flush X2AbilityTemplate]
 LocFriendlyName="Débusquement"
 LocLongDescription="Tir spécial avec +<Ability:FLUSH_AIM_BONUS> en visée mais -<Ability:FLUSH_DAMAGE_PENALTY>% de dégâts. S'il touche, la cible perd -<Ability:FLUSH_DEFENSE_REDUCTION> en défense et -<Ability:FLUSH_DODGE_REDUCTION> en esquive, et est forcée de se déplacer."

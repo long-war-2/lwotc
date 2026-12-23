@@ -580,6 +580,9 @@ LocFlyOverText="Combatives"
 LocPromotionPopupText="<Bullet/> You will automatically parry melee attacks that graze or miss against you, and counterattack with your <Ability:BOUND_WEAPON_NAME>.<br/><Bullet/> At the start of each enemy turn, you gain +<Ability:COUNTERATTACK_DODGE_AMOUNT_LW/> dodge against melee attacks. This bonus dodge is lost when you parry a melee attack.<br/><Bullet/> You also passively gain +<ABILITY:COMBATIVES_DODGE_LW/> dodge.<br/><Bullet/> You can only counterattack single target melee attacks."
 ; End Translation
 
+[FlushDamage X2AbilityTemplate]
+LocFriendlyName="Flush"
+
 [Flush X2AbilityTemplate]
 LocFriendlyName="Flush"
 LocLongDescription="Special shot with +<Ability:FLUSH_AIM_BONUS> aim but -<Ability:FLUSH_DAMAGE_PENALTY>% reduced damage. If it hits, the target loses -<Ability:FLUSH_DEFENSE_REDUCTION> defense, -<Ability:FLUSH_DODGE_REDUCTION> dodge, and is forced to move."
