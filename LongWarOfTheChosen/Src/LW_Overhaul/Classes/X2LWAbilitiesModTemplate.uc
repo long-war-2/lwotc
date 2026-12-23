@@ -26,6 +26,9 @@ var config bool DODGE_CONVERTS_GRAZE_TO_MISS;
 var config bool GUARANTEED_HIT_ABILITIES_IGNORE_GRAZE_BAND;
 var config bool DISABLE_LOST_HEADSHOT;
 
+// Logs each step of the hit chance calculation. Very spammy, for debugging only.
+var config bool bLogHitChance;
+
 var config array<bool> HEADSHOT_ENABLED;
 
 var config int TEAMWORK_LVL1_CHARGES;
@@ -603,14 +606,11 @@ static function GetUpdatedHitChances(X2AbilityToHitCalc_StandardAim ToHitCalc, o
 	local int DodgeDemoteChance_GrazeToMiss;
 	local int i;
 	local EAbilityHitResult HitResult;
-	local bool bLogHitChance;
 
-	bLogHitChance = false;
-
-	if(bLogHitChance)
+	if(default.bLogHitChance)
 	{
 		`LWTRACE("==" $ GetFuncName() $ "==\n");
-		`LWTRACE("Starting values...", bLogHitChance);
+		`LWTRACE("Starting values...");
 		for (i = 0; i < eHit_MAX; ++i)
 		{
 			HitResult = EAbilityHitResult(i);
@@ -659,15 +659,15 @@ static function GetUpdatedHitChances(X2AbilityToHitCalc_StandardAim ToHitCalc, o
 		Shotbreakdown.Modifiers.AddItem(ModInfo);
 	}
 
-	if (bLogHitChance)
+	if (default.bLogHitChance)
 	{
-		`LWTRACE("Graze Chance from band = " $ GrazeChance, bLogHitChance);
+		`LWTRACE("Graze Chance from band = " $ GrazeChance);
 	}
 
 	//STEP 2 Update Hit Chance to remove GrazeChance -- for low to-hits this can be zero
 	HitChance = Clamp(Min(100, HitChance)-GrazeChance_Hit, 0, 100-GrazeChance);
-	if(bLogHitChance)
-		`LWTRACE("HitChance after graze graze band removal = " $ HitChance, bLogHitChance);
+	if(default.bLogHitChance)
+		`LWTRACE("HitChance after graze graze band removal = " $ HitChance);
 
 	//STEP 3 "Crits promote from graze to hit, hit to crit
 	CriticalChance = ShotBreakdown.ResultTable[eHit_Crit];
@@ -680,21 +680,21 @@ static function GetUpdatedHitChances(X2AbilityToHitCalc_StandardAim ToHitCalc, o
 	CritPromoteChance_HitToCrit = Round(float(HitChance) * float(CriticalChance) / 100.0);
 
 	CritPromoteChance_GrazeToHit = Round(float(GrazeChance) * float(CriticalChance) / 100.0);
-	if(bLogHitChance)
+	if(default.bLogHitChance)
 	{
-		`LWTRACE("CritPromoteChance_HitToCrit = " $ CritPromoteChance_HitToCrit, bLogHitChance);
-		`LWTRACE("CritPromoteChance_GrazeToHit = " $ CritPromoteChance_GrazeToHit, bLogHitChance);
+		`LWTRACE("CritPromoteChance_HitToCrit = " $ CritPromoteChance_HitToCrit);
+		`LWTRACE("CritPromoteChance_GrazeToHit = " $ CritPromoteChance_GrazeToHit);
 	}
 
 	CritChance = CritPromoteChance_HitToCrit; // crit chance is the chance you promoted to crit
 	HitChance = HitChance + CritPromoteChance_GrazeToHit - CritPromoteChance_HitToCrit;  // add chance for promote from dodge, remove for promote to crit
 	GrazeChance = GrazeChance - CritPromoteChance_GrazeToHit; // remove chance for promote to hit
-	if(bLogHitChance)
+	if(default.bLogHitChance)
 	{
-		`LWTRACE("PostCrit:", bLogHitChance);
-		`LWTRACE("CritChance  = " $ CritChance, bLogHitChance);
-		`LWTRACE("HitChance   = " $ HitChance, bLogHitChance);
-		`LWTRACE("GrazeChance = " $ GrazeChance, bLogHitChance);
+		`LWTRACE("PostCrit:");
+		`LWTRACE("CritChance  = " $ CritChance);
+		`LWTRACE("HitChance   = " $ HitChance);
+		`LWTRACE("GrazeChance = " $ GrazeChance);
 	}
 
 	//save off loss of crit due to conditional on to-hit
@@ -714,7 +714,7 @@ static function GetUpdatedHitChances(X2AbilityToHitCalc_StandardAim ToHitCalc, o
 		HitChance = HitChance + DodgeDemoteChance_CritToHit - DodgeDemoteChance_HitToGraze;
 		GrazeChance = GrazeChance + DodgeDemoteChance_HitToGraze - DodgeDemoteChance_GrazeToMiss;
 
-		if(bLogHitChance)
+		if(default.bLogHitChance)
 		{
 			`LWTRACE("DodgeDemoteChance_CritToHit   = " $ DodgeDemoteChance_CritToHit);
 			`LWTRACE("DodgeDemoteChance_HitToGraze  = " $ DodgeDemoteChance_HitToGraze);
