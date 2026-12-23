@@ -336,6 +336,9 @@ static function X2AbilityTemplate ThatsCloseEnough()
 	Cooldown.iNumTurns = default.THATS_CLOSE_ENOUGH_COOLDOWN;
 	Cooldown.SharingCooldownsWith.AddItem('ArcThrowerStun'); //Now shares the cooldown with Arc thrower main ability
 	Template.AbilityCooldown = Cooldown;
+
+	// Can't be interrupted since it's a reaction
+	Template.BuildInterruptGameStateFn = none;
 	
 	return Template;
 }
