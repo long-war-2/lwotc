@@ -671,7 +671,7 @@ static function GetUpdatedHitChances(X2AbilityToHitCalc_StandardAim ToHitCalc, o
 
 	//STEP 3 "Crits promote from graze to hit, hit to crit
 	CriticalChance = ShotBreakdown.ResultTable[eHit_Crit];
-	if (default.ALLOW_NEGATIVE_DODGE && ShotBreakdown.ResultTable[eHit_Graze] < 0)
+	if (default.ALLOW_NEGATIVE_DODGE && ShotBreakdown.ResultTable[eHit_Graze] < 0 && ToHitCalc.bAllowCrit)
 	{
 		// negative dodge acts like crit, if option is enabled
 		CriticalChance -= ShotBreakdown.ResultTable[eHit_Graze];
