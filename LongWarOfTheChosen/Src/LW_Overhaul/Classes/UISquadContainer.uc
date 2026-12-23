@@ -109,6 +109,7 @@ public simulated function ShowDropDown()
 {
 	if (m_k_SquadDropDown != none)
 	{
+		m_k_SquadDropDown.ClearDelayTimer();
 		m_k_SquadDropDown.onSelectedDelegate = OnSquadSelected;
 		m_k_SquadDropDown.UpdateData();
 	}

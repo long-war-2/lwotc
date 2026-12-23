@@ -153,6 +153,10 @@ simulated function OnMouseEvent(int cmd, array<string> args)
 				OwningContainer.ShowDropDown();
 			}
 			break;
+		case class'UIUtilities_Input'.const.FXS_L_MOUSE_OUT:
+		case class'UIUtilities_Input'.const.FXS_L_MOUSE_DRAG_OUT:
+			OwningContainer.HideDropDown();
+			break;
 		default:
 			break;
 		}

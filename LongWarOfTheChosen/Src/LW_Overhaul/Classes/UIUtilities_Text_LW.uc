@@ -96,6 +96,9 @@ static function String GetDifficultyString(XComGameState_MissionSite MissionStat
 	local XComGameState_HeadquartersXCOM XComHQ;
 	local array<name> SavedXComHQTags;
 	local bool bRestoreXComHQTags;
+	local X2CardManager CardManager;
+	local array<SavedCardDeck> SavedDecks;
+	local int SavedSeed;
 
 	local array<X2CharacterTemplate> TemplatesThatWillSpawn_ADVT, TemplatesThatWillSpawn_LOST, TemplatesThatWillSpawn_FAC1, TemplatesThatWillSpawn_FAC2, TemplatesThatWillSpawn_CIVS;
 	local int NumUnits_ADVT, NumUnits_LOST, NumUnits_FAC1, NumUnits_FAC2, NumUnits_CIVS;
@@ -118,6 +121,11 @@ static function String GetDifficultyString(XComGameState_MissionSite MissionStat
 		}
 		else
 		{
+			// Keep the preview from affecting the real schedule deck and RNG, and make it repeatable.
+			CardManager = class'X2CardManager'.static.GetCardManager();
+			CardManager.SaveDeckData(SavedDecks);
+			SavedSeed = class'Engine'.static.GetEngine().GetSyncSeed();
+			class'Engine'.static.GetEngine().SetRandomSeeds(MissionState.GeneratedMission.LevelSeed + AlertModifier);
 
 			DummyMissionSite = new class'XComGameState_MissionSite'(MissionState);
 			DummyMissionSite.Source = 'LWInfilListDummyMission';
@@ -154,6 +162,9 @@ static function String GetDifficultyString(XComGameState_MissionSite MissionStat
 				// Put XComHQ's tags back after messing with the ruler stuff.
 				XComHQ.TacticalGameplayTags = SavedXComHQTags;
 			}
+
+			CardManager.LoadDeckData(SavedDecks, false);
+			class'Engine'.static.GetEngine().SetRandomSeeds(SavedSeed);
 		}
 			Difficulty = Max (1, ((NumUnits_ADVT-4) / 3));
 	}

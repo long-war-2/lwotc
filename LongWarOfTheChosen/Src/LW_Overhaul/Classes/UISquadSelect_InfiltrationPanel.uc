@@ -6,6 +6,12 @@
 //--------------------------------------------------------------------------------------- 
 class UISquadSelect_InfiltrationPanel extends UIPanel config(LW_Overhaul);
 
+struct ExpectedActivityEntry
+{
+	var int AlertModifier;
+	var string ActivityText;
+};
+
 var GeneratedMissionData MissionData;
 
 var vector2d InitPos;
@@ -46,6 +52,9 @@ var localized string BoostTextPost;
 // End Show Infiltration Percentage mod
 
 var array<StateObjectReference> SquadSoldiers;
+
+// activity-alert level pairs already calculated for this mission, for UI only
+var array<ExpectedActivityEntry> CachedActivity;
 
 var localized string strInfiltrationTitle;
 var localized string strBaseInfiltrationTitle;
@@ -305,7 +314,8 @@ simulated function UISquadSelect_InfiltrationPanel InitInfiltrationPanel(optiona
 // Function from Show Infiltration Percentage mod
 function string GetExpectedAlertness(XComGameState_MissionSite MissionState, float InfiltrationPct)
 {
-	local int i;
+	local ExpectedActivityEntry NewEntry;
+	local int i, CacheIndex;
 	i = 0;
 	while (i + 1 < class'XComGameState_LWPersistentSquad'.default.AlertModifierAtInfiltration.Length 
 			&& class'XComGameState_LWPersistentSquad'.default.AlertModifierAtInfiltration[i + 1].Infiltration <= InfiltrationPct)
@@ -313,9 +323,17 @@ function string GetExpectedAlertness(XComGameState_MissionSite MissionState, flo
 		i++;
 	}
 
-	return class'UIUtilities_Text_LW'.static.GetDifficultyString(
-		MissionState,
-		class'XComGameState_LWPersistentSquad'.default.AlertModifierAtInfiltration[i].Modifier);
+	NewEntry.AlertModifier = class'XComGameState_LWPersistentSquad'.default.AlertModifierAtInfiltration[i].Modifier;
+	CacheIndex = CachedActivity.Find('AlertModifier', NewEntry.AlertModifier);
+	if (CacheIndex != INDEX_NONE)
+	{
+		return CachedActivity[CacheIndex].ActivityText;
+	}
+
+	NewEntry.ActivityText = class'UIUtilities_Text_LW'.static.GetDifficultyString(MissionState, NewEntry.AlertModifier);
+	CachedActivity.AddItem(NewEntry);
+
+	return NewEntry.ActivityText;
 }
 
 function string GetBaselineAlertness(XComGameState_MissionSite MissionState)
