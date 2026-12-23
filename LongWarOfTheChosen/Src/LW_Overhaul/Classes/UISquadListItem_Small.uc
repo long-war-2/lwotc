@@ -97,6 +97,19 @@ simulated function Update()
 		//SquadStatusText.SetHTMLText(class'UIUtilities_Text'.static.GetColoredText(class'UISquadListItem'.default.sSquadAvailable, eUIState_Good,,"RIGHT"));
 }
 
+// Resize the contents, as the base version scales the whole panel and stretches them
+simulated function SetWidth(float NewWidth)
+{
+	if (Width == NewWidth)
+		return;
+
+	Width = NewWidth;
+	if (ButtonBG != none)
+		ButtonBG.SetWidth(Width);
+	if (SquadNameText != none)
+		SquadNameText.SetWidth(Width - 54);
+}
+
 simulated function OnCommand(string cmd, string arg)
 {
 	local array<string> sizeData;

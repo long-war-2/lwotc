@@ -28,10 +28,11 @@ function DelayedInit(float Delay)
 function StartDelayedInit()
 {
 	InitSquadContainer('SquadSelect_SquadContainer_LW', CurrentSquadRef);
+	// Offset to the real top of the screen, for ratios taller than 16:9
 	if (default.bLeftSquadButton)
-		SetPosition(500, 0);
+		SetPosition(500, Movie.m_v2ScaledOrigin.Y);
 	else
-		SetPosition(1150, 0);
+		SetPosition(1150, Movie.m_v2ScaledOrigin.Y);
 }
 simulated function UISquadContainer InitSquadContainer(optional name InitName, optional StateObjectReference SquadRef)
 {
@@ -59,6 +60,19 @@ function SpawnSquadButton(StateObjectReference SquadRef)
 		SquadButton.MCName = 'SquadSelect_SquadButton_LW';
 		SquadButton.SetPosition(10, 10);
 	}
+}
+
+// Resize the contents, as the base version scales the whole panel and stretches them
+simulated function SetWidth(float NewWidth)
+{
+	if (Width == NewWidth)
+		return;
+
+	Width = NewWidth;
+	if (BGBox != none)
+		BGBox.SetWidth(Width);
+	if (SquadButton != none)
+		SquadButton.SetWidth(Width - 20);
 }
 
 function Update()
@@ -120,7 +134,7 @@ public simulated function ShowDropDown()
 		m_k_SquadDropDown.InitDropDown();
 	}
 
-	m_k_SquadDropDown.SetPosition(SquadButton.X, Y + Height);
+	m_k_SquadDropDown.SetPosition(SquadButton.X, Height);
 	m_k_SquadDropDown.Show();
 }
 

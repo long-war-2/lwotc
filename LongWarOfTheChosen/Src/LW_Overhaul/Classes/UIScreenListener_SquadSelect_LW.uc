@@ -46,13 +46,17 @@ event OnInit(UIScreen Screen)
 	local float RequiredInfiltrationPct;
 	local string BriefingString;
 	local int rollingY, yOffset;
+	local float ScreenTopY;
 
 	if(!Screen.IsA('UISquadSelect')) return;
 
 	SquadSelect = UISquadSelect(Screen);
 	if(SquadSelect == none) return;
 
-	class'LWHelpTemplate'.static.AddHelpButton_Std('SquadSelect_Help', SquadSelect, 1057, 12);
+	// Offset to the real top of the screen, for ratios taller than 16:9
+	ScreenTopY = SquadSelect.Movie.m_v2ScaledOrigin.Y;
+
+	class'LWHelpTemplate'.static.AddHelpButton_Std('SquadSelect_Help', SquadSelect, 1057, ScreenTopY + 12);
 
 	XComHQ = `XCOMHQ;
 	SquadMgr = `LWSQUADMGR;
@@ -120,7 +124,7 @@ event OnInit(UIScreen Screen)
 				InfilRequirementText = SquadSelect.Spawn(class'UITextContainer', SquadSelect);
 				InfilRequirementText.MCName = 'SquadSelect_InfiltrationRequirement_LW';
 				InfilRequirementText.bAnimateOnInit = false;
-				InfilRequirementText.InitTextContainer('',, 725, 100, 470, 50, true, /* class'UIUtilities_Controls'.const.MC_X2Background */, /* true */);
+				InfilRequirementText.InitTextContainer('',, 870, ScreenTopY + 100, 280, 100, true, /* class'UIUtilities_Controls'.const.MC_X2Background */, /* true */);
 				InfilRequirementText.bg.SetColor(class'UIUtilities_Colors'.const.BAD_HTML_COLOR);
 				InfilRequirementText.SetHTMLText(RequiredInfiltrationString(RequiredInfiltrationPct));
 				InfilRequirementText.SetAlpha(66);
@@ -148,9 +152,9 @@ event OnInit(UIScreen Screen)
 			MissionInfoPanel.InitPanel('LWMissionInfoPanel');
 
 			if(default.bLeftMissionInfoPanel)
-				MissionInfoPanel.SetPosition(505, 60);
+				MissionInfoPanel.SetPosition(505, ScreenTopY + 60);
 			else
-				MissionInfoPanel.SetPosition(1155, 60);
+				MissionInfoPanel.SetPosition(1155, ScreenTopY + 60);
 
 			rollingY = 0;
 			yOffset = 25;
@@ -288,7 +292,7 @@ event OnInit(UIScreen Screen)
 			MissionBriefText = SquadSelect.Spawn (class'UITextContainer', SquadSelect);
 			MissionBriefText.MCName = 'SquadSelect_MissionBrief_LW';
 			MissionBriefText.bAnimateOnInit = false;
-			MissionBriefText.InitTextContainer('',, 35, 375, 300, 300, false);
+			MissionBriefText.InitTextContainer('',, 35, ScreenTopY + 375, 300, 300, false);
 			BriefingString = "<font face='$TitleFont' size='22' color='#a7a085'>" $ CAPS(class'UIMissionIntro'.default.m_strMissionTitle) $ "</font>\n";
 			BriefingString $= "<font face='$NormalFont' size='22' color='#" $ class'UIUtilities_Colors'.const.NORMAL_HTML_COLOR $ "'>";
 			BriefingString $= class'UIUtilities_LW'.static.GetMissionTypeString (XComHQ.MissionRef) $ "\n";
