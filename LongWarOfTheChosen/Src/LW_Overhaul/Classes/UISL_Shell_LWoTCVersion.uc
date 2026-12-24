@@ -35,57 +35,32 @@ event OnInit(UIScreen Screen)
 		Screen_LWoTC.SetPosition(0, 0);			
 		CreatePanel_ConfigWarning_LWoTC(Screen_LWoTC); */
 
-		CreatePanel_DialogBox_LWOTC(Screen);
+		RaisePatchNotesDialog(strMessage_Title, strMessage_Header, strMessage_Body, strDismiss_Button);
 	}
 
 	return;
 }
 
-simulated function CreatePanel_DialogBox_LWOTC(UIScreen Screen)
+// Also used by UISL_Shell_BetaPatchNotes
+static function RaisePatchNotesDialog(string Title, string Header, string Body, string DismissLabel)
 {
 	local TDialogueBoxData kDialogData;
 	local UIDialogueBox DialogBox;
-	local UIScreenStack ScreenStack;
-	local UIImage			WarningImage_LWoTC;
-	local Vector2D imagepos;
 
-	
-	kDialogData.strTitle = class'UIUtilities_Text'.static.GetColoredText(strMessage_Title @ class'LWVersion'.static.GetShortVersionString(), eUIState_Bad, 32);
+	kDialogData.strTitle = class'UIUtilities_Text'.static.GetColoredText(Title @ class'LWVersion'.static.GetShortVersionString(), eUIState_Bad, 32);
 
-	kDialogData.strText = class'UIUtilities_Text'.static.StyleText(strMessage_Header, eUITextStyle_Tooltip_H1, eUIState_Warning2) @ "\n" @ class'UIUtilities_Text'.static.StyleText(strMessage_Body, eUITextStyle_Tooltip_Body, eUIState_Normal);
+	kDialogData.strText = class'UIUtilities_Text'.static.StyleText(Header, eUITextStyle_Tooltip_H1, eUIState_Warning2) @ "\n" @ class'UIUtilities_Text'.static.StyleText(Body, eUITextStyle_Tooltip_Body, eUIState_Normal);
 	
-	// Image makes it look bad :(
-	//kDialogData.strImagePath = "img:///UILibrary_LWOTC.SampleSquadIcons.SquadIcon0";
-	kDialogData.strAccept = strDismiss_Button;
+	// Not using strImagePath for the icon, as it makes the dialog switch to a side by side layout
+	kDialogData.strAccept = DismissLabel;
 	kDialogData.eType = eDialog_Normal;
 	kDialogData.isModal = true;
 
 	`PRESBASE.UIRaiseDialog(kDialogData);
 
-	ScreenStack = `SCREENSTACK;
-
-	DialogBox = UIDialogueBox(ScreenStack.GetCurrentScreen());
-
-	// Image part doesn't work yet, so leaving out for now.
-	/* 
-	if(DialogBox != none)
-	{
-		`LWTrace("Grabbing screen, trying to init image");
-		PrintChildPanelInfo(DialogBox);
-		WarningImage_LWoTC = DialogBox.Spawn(class'UIImage', DialogBox);
-		WarningImage_LWoTC.InitImage(, "img:///UILibrary_LWOTC.SampleSquadIcons.SquadIcon0");
-		WarningImage_LWoTC.SetScale(0.25);
-		//WarningImage_LWoTC.AnchorTopLeft();
-		WarningImage_LWoTC.CenterWithin(DialogBox);
-		//WarningImage_LWoTC.SetPosition(DialogBox.X + DialogBox.Width - 90, DialogBox.Y + 20);
-
-		imagepos.X = 0.16;
-		imagepos.Y = -0.3;
-		WarningImage_LWoTC.SetNormalizedPosition(imagepos);
-
-	}
-	*/
-
+	DialogBox = `PRESBASE.Get2DMovie().DialogBox;
+	DialogBox.Spawn(class'UIDialogueBoxIcon', DialogBox).InitDialogueBoxIcon(
+		kDialogData.strText, "img:///UILibrary_LWOTC.SampleSquadIcons.SquadIcon0", 0.25);
 }
 
 simulated function  CreatePanel_ConfigWarning_LWoTC(UIPanel Screen)
