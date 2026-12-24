@@ -11,14 +11,16 @@ class UIScreenListener_GameLoad extends UIScreenListener;
 event OnInit(UIScreen Screen)
 {
 	local XComGameState_LWToolboxOptions ToolboxOptions;
-	ToolboxOptions = class'XComGameState_LWToolboxOptions'.static.GetToolboxOptions();
 
 	//handle the case where we aren't loading into strategy, but still need to update stuff
 	class'X2DownloadableContentInfo_LWToolbox'.static.OnLoadedSavedGameToStrategy();
 
+	//fetch this after the call above, since that creates the options if they don't exist yet
+	ToolboxOptions = class'XComGameState_LWToolboxOptions'.static.GetToolboxOptions();
+
 	//re-register the hit point observer if necessary
-	if(ToolboxOptions.bRedFogXComActive || ToolboxOptions.bRedFogAliensActive)
-		`XCOMHISTORY.RegisterOnNewGameStateDelegate(ToolboxOptions.OnNewGameState_HealthWatcher);
+	if(ToolboxOptions != none && (ToolboxOptions.bRedFogXComActive || ToolboxOptions.bRedFogAliensActive))
+		class'XComGameState_LWToolboxOptions'.static.RegisterGameStateWatcher(class'XComGameState_LWToolboxOptions'.static.OnNewGameState_HealthWatcher);
 }
 
 // This event is triggered after a screen receives focus

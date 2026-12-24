@@ -106,7 +106,7 @@ static event OnLoadedSavedGameToStrategy()
 	PatchupMissingPCSStats();
 
 	if(ToolboxOptions.bRandomizedLevelupStatsEnabled)
-		`XCOMHISTORY.RegisterOnNewGameStateDelegate(ToolboxOptions.OnNewGameState_RankWatcher);
+		class'XComGameState_LWToolboxOptions'.static.RegisterGameStateWatcher(class'XComGameState_LWToolboxOptions'.static.OnNewGameState_RankWatcher);
 }
 
 //Code copied over from the UITacticalHUD UISL
@@ -130,11 +130,11 @@ static event OnLoadedSavedGameToTactical()
 	PatchupMissingPCSStats();
 
 	if(ToolboxOptions.bRandomizedLevelupStatsEnabled)
-		`XCOMHISTORY.RegisterOnNewGameStateDelegate(ToolboxOptions.OnNewGameState_RankWatcher);
+		class'XComGameState_LWToolboxOptions'.static.RegisterGameStateWatcher(class'XComGameState_LWToolboxOptions'.static.OnNewGameState_RankWatcher);
 
 	//re-register the hit point observer if necessary
 	if(ToolboxOptions.bRedFogXComActive || ToolboxOptions.bRedFogAliensActive)
-		`XCOMHISTORY.RegisterOnNewGameStateDelegate(ToolboxOptions.OnNewGameState_HealthWatcher);
+		class'XComGameState_LWToolboxOptions'.static.RegisterGameStateWatcher(class'XComGameState_LWToolboxOptions'.static.OnNewGameState_HealthWatcher);
 }
 
 /// <summary>
@@ -147,8 +147,8 @@ static event OnPostMission()
 
 	PatchupMissingPCSStats();
 
-	if(ToolboxOptions.bRandomizedLevelupStatsEnabled)
-		`XCOMHISTORY.RegisterOnNewGameStateDelegate(ToolboxOptions.OnNewGameState_RankWatcher);
+	if(ToolboxOptions != none && ToolboxOptions.bRandomizedLevelupStatsEnabled)
+		class'XComGameState_LWToolboxOptions'.static.RegisterGameStateWatcher(class'XComGameState_LWToolboxOptions'.static.OnNewGameState_RankWatcher);
 }
 
 static function PatchupMissingPCSStats()

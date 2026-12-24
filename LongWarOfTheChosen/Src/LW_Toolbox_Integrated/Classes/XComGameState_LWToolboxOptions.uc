@@ -457,6 +457,17 @@ static function XComGameState_LWToolboxOptions GetToolboxOptions()
 	return none;
 }
 
+// Registers a game state watcher only if it isn't already registered.
+// Pass (and unregister) watchers as class'...'.static.Function so that they always match, even if the options state has changed.
+static function RegisterGameStateWatcher(delegate<XComGameStateHistory.OnNewGameStateDelegate> Watcher)
+{
+	local XComGameStateHistory History;
+
+	History = `XCOMHISTORY;
+	if(History.OnNewGameStateReceivers.Find(Watcher) == INDEX_NONE)
+		History.RegisterOnNewGameStateDelegate(Watcher);
+}
+
 // retrieves camera angle based on positive/negative and mask
 static function EventListenerReturn OnGetCameraRotationAngle(Object EventData, Object EventSource, XComGameState GameState, Name EventID, Object CallbackData)
 {
@@ -790,7 +801,7 @@ function EventListenerReturn OnTacticalBeginPlay(Object EventData, Object EventS
 
 	//re-register the HP gamestate listener, since this appears to be cleaned up when switching from strategy to tactical
 	if(bRedFogXComActive || bRedFogAliensActive)
-		History.RegisterOnNewGameStateDelegate(OnNewGameState_HealthWatcher);
+		class'XComGameState_LWToolboxOptions'.static.RegisterGameStateWatcher(class'XComGameState_LWToolboxOptions'.static.OnNewGameState_HealthWatcher);
 
 	return ELR_NoInterrupt;
 }
@@ -1266,14 +1277,10 @@ function UpdateRandomizedLevelupStatsEnabled(UICheckbox CheckboxControl)
 
 function UpdateRandomizedLevelupStats(optional XComGameState UpdateState)
 {
-	local XComGameStateHistory History;
-
-	History = `XCOMHISTORY;
-
 	if(bRandomizedLevelupStatsEnabled)
-		History.RegisterOnNewGameStateDelegate(OnNewGameState_RankWatcher);
+		class'XComGameState_LWToolboxOptions'.static.RegisterGameStateWatcher(class'XComGameState_LWToolboxOptions'.static.OnNewGameState_RankWatcher);
 	else	
-		History.UnRegisterOnNewGameStateDelegate(OnNewGameState_RankWatcher);
+		`XCOMHISTORY.UnRegisterOnNewGameStateDelegate(class'XComGameState_LWToolboxOptions'.static.OnNewGameState_RankWatcher);
 }
 
 public function UpdateRandomizedStrength(UISlider SliderControl)
@@ -1283,9 +1290,10 @@ public function UpdateRandomizedStrength(UISlider SliderControl)
 	`SOUNDMGR.PlaySoundEvent("Play_MenuSelect");
 }
 
-//register to receive new gamestates in order to update RedFog whenever HP changes on a unit, and in tactical
-function OnNewGameState_RankWatcher(XComGameState GameState)
+//register to receive new gamestates in order to randomize stats whenever a unit's rank changes
+static function OnNewGameState_RankWatcher(XComGameState GameState)
 {
+	local XComGameState_LWToolboxOptions ToolboxOptions;
 	local XComGameStateHistory History;
 	local XComGameState NewGameState;
 	local int StateObjectIndex;
@@ -1293,7 +1301,8 @@ function OnNewGameState_RankWatcher(XComGameState GameState)
 	local XComGameState_Unit RankChangedUnit, UpdatedUnit, PreviousUnitState;
 	local array<XComGameState_Unit> RankChangedObjects;  // is generically just a XComGameState_BaseObject, post the change
 
-	if(!bRandomizedLevelupStatsEnabled)
+	ToolboxOptions = GetToolboxOptions();
+	if(ToolboxOptions == none || !ToolboxOptions.bRandomizedLevelupStatsEnabled)
 		return; 
 
 	RankChangedObjects.Length = 0;
@@ -1309,7 +1318,7 @@ function OnNewGameState_RankWatcher(XComGameState GameState)
 		RankChangedUnit = RankChangedObjects[StateObjectIndex];
 		PreviousUnitState = XcomGameState_Unit(History.GetGameStateForObjectID(RankChangedUnit.ObjectID, , GameState.HistoryIndex - 1));
 
-		if (!IsEligibleForRandomStats(PreviousUnitState))
+		if (!ToolboxOptions.IsEligibleForRandomStats(PreviousUnitState))
 			continue;
 
 		PreviousRank = PreviousUnitState.GetRank();
@@ -1332,7 +1341,7 @@ function OnNewGameState_RankWatcher(XComGameState GameState)
 
  		for(idx = PreviousRank; idx < CurrentRank; idx++)
 		{
-			ApplyRankUpRandomizedStats(UpdatedUnit, idx, NewGameState);
+			ToolboxOptions.ApplyRankUpRandomizedStats(UpdatedUnit, idx, NewGameState);
 		}
 	}
 	if(NewGameState.GetNumGameStateObjects() > 0)
@@ -1344,7 +1353,7 @@ function OnNewGameState_RankWatcher(XComGameState GameState)
 
 
 //extract the XCGS_Unit object that have their Rank stat changed
-function GetRankChangedObjectList(XComGameState NewGameState, out array<XComGameState_Unit> OutRankChangedObjects)
+static function GetRankChangedObjectList(XComGameState NewGameState, out array<XComGameState_Unit> OutRankChangedObjects)
 {
 	local XComGameStateHistory History;
 	local XComGameState_BaseObject StateObjectPrevious;
@@ -1731,12 +1740,12 @@ function ActivateRedFog(bool bXCOM, bool bAliens, optional XComGameState NewGame
 	{
 		`LOG("ActivateRedFog : OnUnitBeginPlay registered.",, 'LW_Toolbox');
 		EventMgr.RegisterForEvent(ThisObj, 'OnUnitBeginPlay', OnPostInitAbilities, ELD_OnStateSubmitted, 30,, true);
-		History.RegisterOnNewGameStateDelegate(OnNewGameState_HealthWatcher);
+		class'XComGameState_LWToolboxOptions'.static.RegisterGameStateWatcher(class'XComGameState_LWToolboxOptions'.static.OnNewGameState_HealthWatcher);
 	}
 	else	
 	{
 		EventMgr.UnRegisterFromEvent(ThisObj, 'OnUnitBeginPlay');
-		History.UnRegisterOnNewGameStateDelegate(OnNewGameState_HealthWatcher);
+		History.UnRegisterOnNewGameStateDelegate(class'XComGameState_LWToolboxOptions'.static.OnNewGameState_HealthWatcher);
 	}
 }
 
