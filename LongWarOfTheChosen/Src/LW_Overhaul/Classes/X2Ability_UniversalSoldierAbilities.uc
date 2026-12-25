@@ -231,7 +231,7 @@ static function X2AbilityTemplate AddRebelGrenadeUpgrade()
 
 	TemporaryItemEffect = new class'X2Effect_TemporaryItem';
 	TemporaryItemEffect.EffectName = 'PlasmaGrenadeEffect';
-	TemporaryItemEffect.ItemName = 'PlasmaGrenade';
+	TemporaryItemEffect.ItemName = 'AlienGrenade';
 	TemporaryItemEffect.bReplaceExistingItemOnly = true;
 	TemporaryItemEffect.ExistingItemName = 'FragGrenade';
 	TemporaryItemEffect.ForceCheckAbilities.AddItem('LaunchGrenade');
