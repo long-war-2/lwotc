@@ -236,8 +236,8 @@ LocPromotionPopupText="<Bullet/> Le Double tir vous permet de tirer deux fois su
 [TraverseFire X2AbilityTemplate]
 LocFriendlyName="Tir de traverse"
 LocFlyOverText="Tir de traverse"
-LocLongDescription="Après avoir effectué un tir standard avec votre <Ability:BoundWeaponName> comme première action, vous pouvez effectuer une action supplémentaire autre qu'un déplacement."
-LocHelpText="Après avoir effectué un tir standard avec votre <Ability:BoundWeaponName> comme première action, vous pouvez effectuer une action supplémentaire autre qu'un déplacement."
+LocLongDescription="Après avoir effectué un tir standard avec votre <Ability:BOUND_WEAPON_NAME/> comme première action, vous pouvez effectuer une action supplémentaire autre qu'un déplacement."
+LocHelpText="Après avoir effectué un tir standard avec votre <Ability:BOUND_WEAPON_NAME/> comme première action, vous pouvez effectuer une action supplémentaire autre qu'un déplacement."
 LocPromotionPopupText="<Bullet> Ne peut s'activer qu'une fois par tour.<br><Bullet> Les actions gratuites non offensives peuvent être utilisées sans annuler Tir de traverse."
 
 ;LWOTC translated
