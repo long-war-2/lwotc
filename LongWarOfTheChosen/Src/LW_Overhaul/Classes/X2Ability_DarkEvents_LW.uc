@@ -95,7 +95,7 @@ static function X2AbilityTemplate DarkEventAbility_GrazingFire(name BaseAbilityN
 	return ConfigureDarkEventAbility(BaseAbilityName, name('DarkEvent_' $ BaseAbilityName));
 }
 
-static function X2AbilityTemplate DarkEventAbility_GreaterFaceless(name BaseAbilityName = 'GreaterFacelessStatImprovements')
+static function X2AbilityTemplate DarkEventAbility_GreaterFaceless(name BaseAbilityName = 'GreaterFaceless')
 {
 	return ConfigureDarkEventAbility(BaseAbilityName, name('DarkEvent_' $ BaseAbilityName));
 }
