@@ -210,7 +210,7 @@ function XComGameState_WorldRegion FindBestReinforceOrigRegion(XComGameState_Wor
 		foreach History.IterateByClassType(class'XComGameState_LWAlienActivity', ActivityState)
 		{
 			// No, you're reinforcing me, jerk!
-			if (ActivityState.GetMyTemplateName() == 'Reinforce' && OrigRegionState.GetReference() == Activitystate.PrimaryRegion && DestRegionState.GetReference() == ActivityState.SecondaryRegions[0])
+			if (ActivityState.GetMyTemplateName() == 'ReinforceActivity' && OrigRegionState.GetReference() == Activitystate.PrimaryRegion && DestRegionState.GetReference() == ActivityState.SecondaryRegions[0])
 			{
 				badRegion = true;
 				break;
