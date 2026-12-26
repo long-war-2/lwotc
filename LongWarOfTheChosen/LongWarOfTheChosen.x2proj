@@ -486,6 +486,7 @@
     <Content Include="Src\LW_Overhaul\Classes\LWHelp_Default.uc" />
     <Content Include="Src\LW_Overhaul\Classes\LWPodJobs_DefaultJobSet.uc" />
     <Content Include="Src\LW_Overhaul\Classes\LWPodJobTemplate.uc" />
+    <Content Include="Src\LW_Overhaul\Classes\LWPodRerollTest.uc" />
     <Content Include="Src\LW_Overhaul\Classes\LWRebelJobIncomeModifier.uc" />
     <Content Include="Src\LW_Overhaul\Classes\LWRebelJobIncomeModifier_DarkEvent.uc" />
     <Content Include="Src\LW_Overhaul\Classes\LWRebelJobIncomeModifier_DiminishingSupplies.uc" />

@@ -8247,3 +8247,10 @@ static function bool AddArmoryUIStatMarkups(const ECharStatType Stat, out int Re
 
 	return false;
 }
+
+// Checks that PostEncounterCreation rerolls the followers it should and leaves everything else alone. See LWPodRerollTest.
+// Tests a few force levels if none is given. Run it during a mission to also test reinforcements. The game freezes until it's done.
+exec function LWOTC_TestPodRerolls(optional int ForceLevel, optional int NumWeightPods = 1000)
+{
+	class'LWPodRerollTest'.static.RunTest(ForceLevel, NumWeightPods);
+}
