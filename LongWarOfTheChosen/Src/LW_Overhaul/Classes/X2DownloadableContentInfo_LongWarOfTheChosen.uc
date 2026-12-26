@@ -54,6 +54,9 @@ var config int ENCRYPTION_SERVER_MONTH;
 
 var config bool bNerfFrostLegion;
 
+var config int OBJECTIVE_CAPTAIN_CHANCE;
+var config int OBJECTIVE_CODEX_CHANCE;
+
 var config bool bDisableDiversitySystem;
 
 var config array<MissionDefinition> ReplacementMissionDefs;
@@ -1705,18 +1708,19 @@ static function PostEncounterCreation(out name EncounterName, out PodSpawnInfo S
 {
 	local XComGameStateHistory History;
 	local XComGameState_BattleData BattleData;
-	local name								CharacterTemplateName, FirstFollowerName, NewMostCommonMember;
-	local int								idx, Tries, PodSize, k, numAttempts, iNumCommonUnits, j, ProperPodLength, NumPlotRerolls;
+	local name								CharacterTemplateName;
+	local int								idx, Tries, PodSize, k, numAttempts, j, ProperPodLength, FirstRandomSlot, EndRandomSlot;
 	local X2CharacterTemplateManager		TemplateManager;
-	local X2CharacterTemplate				LeaderCharacterTemplate, FollowerCharacterTemplate, CurrentCharacterTemplate, NewCommonTemplate;
-	local bool								Swap, Satisfactory, bKeepTrying, bIsRNF, IsPodUndersized, bCodexGated, bAvatarGated;
+	local X2CharacterTemplate				LeaderCharacterTemplate;
+	local bool								Satisfactory, bIsRNF, IsPodUndersized, bNerfFrost;
 	local XComGameState_MissionSite			MissionState;
 	local XComGameState_AIReinforcementSpawner	RNFSpawnerState;
 	local XComGameState_HeadquartersXCom XCOMHQ;
 	local array<SpawnDistributionListEntry>	LeaderSpawnList;
 	local array<SpawnDistributionListEntry>	FollowerSpawnList;
-	local PodSizeConversion PodConversion;
-	local PodSpawnInfo TestSpawnInfo;
+	local PodSpawnInfo TestSpawnInfo, KeptSpawnInfo;
+	local array<int> RerollSlots;
+	local array<name> FallbackUnits, KeptUnits;
 	local array<name> GoodUnits;
 	local array<name> BadUnits;
 	local array<name> SitrepLeaderUnitNames, SitrepLeaderListNames;
@@ -1884,13 +1888,10 @@ static function PostEncounterCreation(out name EncounterName, out PodSpawnInfo S
 	TemplateManager = class'X2CharacterTemplateManager'.static.GetCharacterTemplateManager();
 	LeaderCharacterTemplate = TemplateManager.FindCharacterTemplate(SpawnInfo.SelectedCharacterTemplateNames[0]);
 
-	swap = false;
-
 	// Tedster - none check leader Character template
 	if(LeaderCharacterTemplate == none)
 	{
 		`LWDiversityTrace("Nonexistant Pod Leader found.");
-		swap = true;
 		SpawnInfo.SelectedCharacterTemplateNames[0] = SelectNewPodLeader(SpawnInfo, ForceLevel, LeaderSpawnList, bIsRNF);
 		`LWDiversityTrace("Swapping Nonexistant leader for" @ SpawnInfo.SelectedCharacterTemplateNames[0] @ "and rerolling followers");
 		LeaderCharacterTemplate = TemplateManager.FindCharacterTemplate(SpawnInfo.SelectedCharacterTemplateNames[0]);
@@ -1907,14 +1908,12 @@ static function PostEncounterCreation(out name EncounterName, out PodSpawnInfo S
 	// Swap out forced Codices on regular encounters
 	if (SpawnInfo.SelectedCharacterTemplateNames[0] == 'Cyberus' && InStr (EncounterName,"PROTECTED") == INDEX_NONE && EncounterName != 'LoneCodex' && EncounterName != 'GP_PsiGate_CodexGuards')
 	{
-		swap = true;
 		SpawnInfo.SelectedCharacterTemplateNames[0] = SelectNewPodLeader(SpawnInfo, ForceLevel, LeaderSpawnList);
 		`LWDiversityTrace("Swapping Codex leader for" @ SpawnInfo.SelectedCharacterTemplateNames[0]);
 	}
 
 	if ( RNFSpawnerState != none && default.NoReinforcementEnemies.Find(SpawnInfo.SelectedCharacterTemplateNames[0]) != INDEX_NONE)
 	{
-		swap = true;
 		SpawnInfo.SelectedCharacterTemplateNames[0] = SelectNewPodLeader(SpawnInfo, ForceLevel, LeaderSpawnList, true);
 		`LWDiversityTrace("Swapping Banned RNF leader for" @ SpawnInfo.SelectedCharacterTemplateNames[0]);
 	}
@@ -1931,7 +1930,6 @@ static function PostEncounterCreation(out name EncounterName, out PodSpawnInfo S
 				case 'GP_Fortress_AvatarGroup_First' :
 					break;
 				default:
-					swap = true;
 					SpawnInfo.SelectedCharacterTemplateNames[0] = SelectNewPodLeader(SpawnInfo, ForceLevel, LeaderSpawnList, bIsRNF);
 					`LWDiversityTrace("Swapping Avatar leader for" @ SpawnInfo.SelectedCharacterTemplateNames[0]);
 					break;
@@ -1947,10 +1945,16 @@ static function PostEncounterCreation(out name EncounterName, out PodSpawnInfo S
 			|| XCOMHQ.GetObjectiveStatus('T1_M6_KillAvatar') == eObjectiveState_InProgress
 			|| XCOMHQ.GetObjectiveStatus('T1_M2_S3_SKULLJACKCaptain') == eObjectiveState_InProgress)
 		{
-			swap = true;
 			SpawnInfo.SelectedCharacterTemplateNames[0] = SelectNewPodLeader(SpawnInfo, ForceLevel, LeaderSpawnList, true);
 			`LWDiversityTrace("Swapping Reinf Captain leader for" @ SpawnInfo.SelectedCharacterTemplateNames[0]);
 		}
+	}
+
+	// Make sure units needed for the current objective show up, but don't let the native code force more than one of them per mission.
+	// Leaders specified by the encounter are left alone.
+	if (!bIsRNF && !HasFixedLeader(EncounterName))
+	{
+		SpawnInfo.SelectedCharacterTemplateNames[0] = SelectRequiredPodLeader(SpawnInfo, MissionState, ForceLevel, LeaderSpawnList, XCOMHQ);
 	}
 
 	//UPDATE THE NEWLY SELECTED LEADER TEMPLATE
@@ -1974,58 +1978,8 @@ static function PostEncounterCreation(out name EncounterName, out PodSpawnInfo S
 	// THIS excludes single-unit pods such as Turrets, Chosen, Story-pods, cocoons etc
 	if (PodSize > 1 || IsPodUndersized)
 	{
-		if(IsPodUndersized)
-		{
-			// Fill the missing slots, keeping the existing followers, then pass into the normal system.
-			for(j = SpawnInfo.SelectedCharacterTemplateNames.Length; j < ProperPodLength; j++)
-			{
-				SpawnInfo.SelectedCharacterTemplateNames[j] = SelectRandomPodFollower_Improved(SpawnInfo, LeaderCharacterTemplate.SupportedFollowers, ForceLevel, FollowerSpawnList, bIsRNF);
-				`LWDiversityTrace("Filled undersized pod position" @j @"with" @SpawnInfo.SelectedCharacterTemplateNames[j]);
-			}
-			PodSize = SpawnInfo.SelectedCharacterTemplateNames.Length;
-			swap = true;
-		}
-
-		// Find whatever the pod has the most of
-		FirstFollowerName = FindMostCommonMember(SpawnInfo.SelectedCharacterTemplateNames);
-		FollowerCharacterTemplate = TemplateManager.FindCharacterTemplate(FirstFollowerName);
-		`LWDiversityTrace("Main Pod Follower:" @ FirstFollowerName);
-
-		// Handle vanilla pod construction of one type of alien follower;
-		if (LeaderCharacterTemplate.bIsAlien && FollowerCharacterTemplate.bIsAlien && CountMembers(FirstFollowerName, SpawnInfo.SelectedCharacterTemplateNames) > 1)
-		{
-			`LWDiversityTrace("Mixing up alien-dominant pod");
-			swap = true;
-		}
-
-		// Check for pod members that shouldn't appear yet for plot reasons, and reroll them in place.
-		// SelectRandomPodFollower_Improved won't return Codices or Avatars before their objectives are complete.
-		bCodexGated = XCOMHQ.GetObjectiveStatus('T1_M2_S3_SKULLJACKCaptain') != eObjectiveState_Completed;
-		bAvatarGated = XCOMHQ.GetObjectiveStatus('T1_M5_SKULLJACKCodex') != eObjectiveState_Completed;
-		if (bCodexGated || bAvatarGated)
-		{
-			NumPlotRerolls = 0;
-			for (k = 1; k < SpawnInfo.SelectedCharacterTemplateNames.Length; k++)
-			{
-				if ((bCodexGated && SpawnInfo.SelectedCharacterTemplateNames[k] == 'Cyberus')
-					|| (bAvatarGated && SpawnInfo.SelectedCharacterTemplateNames[k] == 'AdvPsiWitchM3'))
-				{
-					SpawnInfo.SelectedCharacterTemplateNames[k] = SelectRandomPodFollower_Improved(SpawnInfo, LeaderCharacterTemplate.SupportedFollowers, ForceLevel, FollowerSpawnList, bIsRNF);
-					`LWDiversityTrace("Rerolled plot-gated follower at position" @k @"to" @SpawnInfo.SelectedCharacterTemplateNames[k]);
-					NumPlotRerolls++;
-				}
-			}
-
-			// The most common follower may have been one of the rerolled units
-			if (NumPlotRerolls > 0)
-			{
-				FirstFollowerName = FindMostCommonMember(SpawnInfo.SelectedCharacterTemplateNames);
-				FollowerCharacterTemplate = TemplateManager.FindCharacterTemplate(FirstFollowerName);
-			}
-		}
-
 		// Validate sitrep leaders for Open pods that have custom follower lists, such as OpnxX_WithTerror_LW
-
+		// Do this before picking any followers, since the leader decides which followers are allowed.
 		SitrepLeaderListNames = GetSitRepListLeaderNames(MissionState);
 
 		`LWDiversityTrace("SitrepLeaderListNames length:" @SitrepLeaderListNames.Length);
@@ -2037,65 +1991,51 @@ static function PostEncounterCreation(out name EncounterName, out PodSpawnInfo S
 			if(SitrepLeaderUnitNames.Find(LeaderCharacterTemplate.DataName) == INDEX_NONE)
 			{
 				`LWDiversityTrace("Leader not in sitrep encounter list, selecting a new one");
-				SpawnInfo.SelectedCharacterTemplateNames[0] = SelectNewPodLeader(SpawnInfo, ForceLevel, LeaderSpawnList);
-				swap = true;
+				SpawnInfo.SelectedCharacterTemplateNames[0] = SelectNewPodLeader(SpawnInfo, ForceLevel, LeaderSpawnList, bIsRNF);
+				LeaderCharacterTemplate = TemplateManager.FindCharacterTemplate(SpawnInfo.SelectedCharacterTemplateNames[0]);
 			}
 		}
 
-		//STILL NOT FOUND SOMETHING TO SWAP FROM LEADERS AND COMMON, CHECK EVERYTHING ELSE
-		if (!swap)
+		if(IsPodUndersized)
 		{
-			for (k = 1; k < SpawnInfo.SelectedCharacterTemplateNames.Length; k++)
+			// Fill the missing slots, keeping the existing followers, then pass into the normal system.
+			for(j = SpawnInfo.SelectedCharacterTemplateNames.Length; j < ProperPodLength; j++)
 			{
-				//GET THIS FOLLOWER AT THIS POSITION
-				FollowerCharacterTemplate = TemplateManager.FindCharacterTemplate(SpawnInfo.SelectedCharacterTemplateNames[k]);
-				if(FollowerCharacterTemplate == none)
-				{
-					`LWDiversityTrace("Detected nonexistant follower" @ SpawnInfo.SelectedCharacterTemplateNames[k]);
-					swap = true;
-					continue;
-				}
-
-				// Tedster - add check for plot gating here:
-				if(!XCOMHQ.MeetsObjectiveRequirements(FollowerCharacterTemplate.SpawnRequirements.RequiredObjectives))
-				{
-					// reroll the unit instead of shuffling all pods to allow codex to to be added to pods as defined followers.
-					SpawnInfo.SelectedCharacterTemplateNames[k] = SelectRandomPodFollower_Improved(SpawnInfo, LeaderCharacterTemplate.SupportedFollowers, ForceLevel, FollowerSpawnList);
-
-					//GET THIS 'NEW' FOLLOWER AT THIS POSITION
-					FollowerCharacterTemplate = TemplateManager.FindCharacterTemplate(SpawnInfo.SelectedCharacterTemplateNames[k]);
-					if(FollowerCharacterTemplate == none)
-					{
-						`LWDiversityTrace("Detected nonexistant follower" @ SpawnInfo.SelectedCharacterTemplateNames[k]);
-						swap = true;
-					}
-				}
-
-				// Tedster - nerf frost legion
-				if(default.bNerfFrostLegion 
-					&& (InStr(CAPS(SpawnInfo.SelectedCharacterTemplateNames[k]), "FROST") != INDEX_NONE || InStr(CAPS(SpawnInfo.SelectedCharacterTemplateNames[k]), "CRYO")!= INDEX_NONE) 
-					&& MissionState.TacticalGameplayTags.Find('SITREP_FrostPurge') == INDEX_NONE)
-				{
-					`LWDiversityTrace("Found Frost Legion in Encounter");
-					swap = true;
-				}
-
-				// Tedster - fix below check to check spawn entry and not character template MCPG setting.
-				if (CountMembers(SpawnInfo.SelectedCharacterTemplateNames[k], SpawnInfo.SelectedCharacterTemplateNames) 
-					> GetCharacterSpawnEntry(FollowerSpawnList, FollowerCharacterTemplate, ForceLevel).MaxCharactersPerGroup)
-				{
-					`LWDiversityTrace("Too many" @SpawnInfo.SelectedCharacterTemplateNames[k] @"; Max specified:" @ GetCharacterSpawnEntry(FollowerSpawnList, FollowerCharacterTemplate, ForceLevel).MaxCharactersPerGroup);
-					swap = true;
-				}
-				// Ban certain enemies from RNF pods.
-				if(bIsRNF && default.NoReinforcementEnemies.find(SpawnInfo.SelectedCharacterTemplateNames[k]) != INDEX_NONE)
-				{
-					swap = true;
-				}
+				SpawnInfo.SelectedCharacterTemplateNames[j] = SelectRandomPodFollower_Improved(SpawnInfo, LeaderCharacterTemplate.SupportedFollowers, ForceLevel, FollowerSpawnList, bIsRNF);
+				`LWDiversityTrace("Filled undersized pod position" @j @"with" @SpawnInfo.SelectedCharacterTemplateNames[j]);
 			}
-			if (swap)
+		}
+
+		// Reroll every randomly picked follower, not just the ones in undiverse pods. The native code always uses the weight from
+		// a unit's first entry in the spawn list, even if that entry is for another force level, and multiplies the weight by 100
+		// for any character group XCOM hasn't seen yet this campaign. Valid leaders are left as the native code picked them.
+		// Followers specified by the encounter come before FirstRandomSlot and are never changed, even if they'd be invalid as random ones.
+		GetRandomFollowerSlots(EncounterName, FirstRandomSlot, EndRandomSlot);
+
+		for (idx = 0; idx < Min(FirstRandomSlot, SpawnInfo.SelectedCharacterTemplateNames.Length); idx++)
+		{
+			KeptUnits.AddItem(SpawnInfo.SelectedCharacterTemplateNames[idx]);
+		}
+
+		for (idx = FirstRandomSlot; idx < SpawnInfo.SelectedCharacterTemplateNames.Length; idx++)
+		{
+			CharacterTemplateName = SpawnInfo.SelectedCharacterTemplateNames[idx];
+
+			if (!IsValidPodFollower(CharacterTemplateName, XCOMHQ, bIsRNF))
 			{
-				`LWDiversityTrace("Mixing up pod that violates MCPG setting or contains nonexistant units.");
+				`LWDiversityTrace("Replacing invalid follower" @CharacterTemplateName @"at position" @idx);
+				RerollSlots.AddItem(idx);
+				FallbackUnits.AddItem('AdvTrooperM1');
+			}
+			else if (idx < EndRandomSlot && !MustKeepPodFollower(CharacterTemplateName, KeptUnits, MissionState, XCOMHQ, bIsRNF))
+			{
+				RerollSlots.AddItem(idx);
+				FallbackUnits.AddItem(CharacterTemplateName);
+			}
+			else
+			{
+				`LWDiversityTrace("Keeping follower" @CharacterTemplateName @"at position" @idx);
+				KeptUnits.AddItem(CharacterTemplateName);
 			}
 		}
 	}
@@ -2103,194 +2043,314 @@ static function PostEncounterCreation(out name EncounterName, out PodSpawnInfo S
 	//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 	//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-	//STILL NOT FOUND SOMETHING TO SWAP FROM ABOVE, CHECK AGINST POD SIZES
-	if (!swap)
-	{
-		//THIS IS NOT THE FIRST FOLLOWER, BUT THE MOST COMMON FOLLOWER, THE VALUE NAME IS A BIT AMBIGUOUS!
-		FollowerCharacterTemplate = TemplateManager.FindCharacterTemplate(FirstFollowerName);
-		iNumCommonUnits = CountMembers(FirstFollowerName, SpawnInfo.SelectedCharacterTemplateNames);
-
-		if (PodSize >= 3)
-		{
-			foreach default.PodSizeConversions(PodConversion)
-			{
-				if (!swap && (Podsize == PodConversion.PodSize || PodConversion.PodSize == -1)) 
-				{
-					if ( iNumCommonUnits > PodConversion.SameUnitMaxLimit)
-					{
-						`LWDiversityTrace("Mixing up undiverse enemy pod of size" @Podsize);
-						swap = true;
-					}
-
-					// more strignant for Aliens
-					if ( iNumCommonUnits > PodConversion.SameUnitMaxLimitAliens && FollowerCharacterTemplate.bIsAlien)
-					{
-						`LWDiversityTrace("Mixing up undiverse alien enemy pod of size" @Podsize);
-						swap = true;
-					}
-				}
-			}
-		}
-	}
-
-	//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-	//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-	//FOUND SOMETHING TO SWAP! WOO HOO
-	if (swap)
-	{
-		// Re-roll the follower character templates
-		Satisfactory = false;
-		Tries = 0;
-		
-		While (!Satisfactory && Tries < 16)
-		{
-			// Set up dummy test pod to fill each one manually
-			// WARNING: This pod doesn't have any of the other info set. DO NOT write it back to SpawnInfo (this is the Output)
-			TestSpawnInfo.SelectedCharacterTemplateNames.Length = 0;
-			TestSpawnInfo.SelectedCharacterTemplateNames[0] = SpawnInfo.SelectedCharacterTemplateNames[0];
-			TestSpawnInfo.SelectedCharacterTemplateNames[1] = SpawnInfo.SelectedCharacterTemplateNames[1];
-
-			foreach SpawnInfo.SelectedCharacterTemplateNames(CharacterTemplateName, idx)
-			{
-				`LWDiversityTrace("Rerolling Position" @idx);
-				CurrentCharacterTemplate = TemplateManager.FindCharacterTemplate(SpawnInfo.SelectedCharacterTemplateNames[idx]);
-				//`LWTrace("Looking at" @CurrentCharacterTemplate.DataName);
-				//Tedster - add none check here as well (potentially redundent but just to be safe):
-				if(CurrentCharacterTemplate == none)
-				{
-					`LWDiversityTrace("Rerolling nonexistant Character Template.");
-					SpawnInfo.SelectedCharacterTemplateNames[idx] = SelectRandomPodFollower_Improved(TestSpawnInfo, LeaderCharacterTemplate.SupportedFollowers, ForceLevel, FollowerSpawnList, bIsRNF);
-					TestSpawnInfo.SelectedCharacterTemplateNames[idx] = SpawnInfo.SelectedCharacterTemplateNames[idx];
-				}
-
-				//BAIL CONDITIONS, Tedster - fix off by one error 2 -> 1
-				if (idx <= 1
-					|| (SpawnInfo.SelectedCharacterTemplateNames[idx] != FirstFollowerName)
-					|| CurrentCharacterTemplate.bIsTurret)
-				{
-					// Units we keep still count toward MaxCharactersPerGroup for the rerolls after them
-					if (idx > 1)
-					{
-						TestSpawnInfo.SelectedCharacterTemplateNames[idx] = SpawnInfo.SelectedCharacterTemplateNames[idx];
-					}
-					continue;
-				}
-
-				SpawnInfo.SelectedCharacterTemplateNames[idx] = SelectRandomPodFollower_Improved(TestSpawnInfo, LeaderCharacterTemplate.SupportedFollowers, ForceLevel, FollowerSpawnList, bIsRNF);
-				TestSpawnInfo.SelectedCharacterTemplateNames[idx] = SpawnInfo.SelectedCharacterTemplateNames[idx];
-				`LWDiversityTrace("Selected new follower for position" @idx @":" @ SpawnInfo.SelectedCharacterTemplateNames[idx]);
-
-				if(default.bNerfFrostLegion 
-					&& (InStr(CAPS(SpawnInfo.SelectedCharacterTemplateNames[idx]), "FROST") != INDEX_NONE || InStr(CAPS(SpawnInfo.SelectedCharacterTemplateNames[idx]), "CRYO") != INDEX_NONE))
-				{
-					// 50% chance to reroll frost legion, FRAND IS A VALUE BETWEEN 1.00 AND 0.00
-					if(`SYNC_FRAND_STATIC() < 0.5)
-					{
-						`LWDiversityTrace("Nerfing Frost Legion roll succeeded");
-						bKeeptrying = true;
-						numAttempts = 0;
-						while (numAttempts < 12 && bKeepTrying)
-						{
-							TestSpawnInfo.SelectedCharacterTemplateNames[idx] = '';
-							SpawnInfo.SelectedCharacterTemplateNames[idx] = SelectRandomPodFollower_Improved(TestSpawnInfo, LeaderCharacterTemplate.SupportedFollowers, ForceLevel, FollowerSpawnList, bIsRNF);
-							TestSpawnInfo.SelectedCharacterTemplateNames[idx] = SpawnInfo.SelectedCharacterTemplateNames[idx];
-
-							if((InStr(CAPS(SpawnInfo.SelectedCharacterTemplateNames[idx]), "FROST") != INDEX_NONE || InStr(CAPS(SpawnInfo.SelectedCharacterTemplateNames[idx]), "CRYO") != INDEX_NONE))
-							{
-								numAttempts++;
-							}
-							else
-							{
-								bKeeptrying = false;
-							}
-						}
-					}
-				
-				}
-				//`LWTrace("Changed to" @SpawnInfo.SelectedCharacterTemplateNames[idx] );
-			}
-
-			//`LWTRACE ("Try" @ string (tries) @ CountMembers (FirstFollowerName, SpawnInfo.SelectedCharacterTemplateNames) @ string (PodSize));
-			// Let's look over our outcome and see if it's any better
-			NewMostCommonMember = FindMostCommonMember(SpawnInfo.SelectedCharacterTemplateNames);
-			NewCommonTemplate = TemplateManager.FindCharacterTemplate(NewMostCommonMember);
-			iNumCommonUnits = CountMembers(NewMostCommonMember, SpawnInfo.SelectedCharacterTemplateNames);
-
-			//skip? chryssie pods
-			if(  SpawnInfo.SelectedCharacterTemplateNames[0] == 'Chryssalid' 
-			  || SpawnInfo.SelectedCharacterTemplateNames[0] == 'ChryssalidSoldier' 
-			  || SpawnInfo.SelectedCharacterTemplateNames[0] == 'HiveQueen')
-			{
-				Satisfactory = true;
-			}
-
-			// Failsafe to avoid crashing if it's empty
-			`LWDiversityTrace("PodSizeConversions length:" @default.PodSizeConversions.Length);
-			if(default.PodSizeConversions.Length == 0)
-			{
-				`LWTrace("WARNING: Somebody screwed up the PodSizeConversions array and it's empty, Pod Diversity system DEFINITELY won't work correctly.");
-				Satisfactory = true;
-			}
-
-			foreach default.PodSizeConversions(PodConversion)
-			{
-				
-				if (PodSize == PodConversion.PodSize || PodConversion.PodSize == -1)
-				{
-					`LWDiversityTrace("Checking PodSize" @Podsize);
-					if (   (iNumCommonUnits > PodConversion.SameUnitMaxLimit) 
-						|| ((iNumCommonUnits > PodConversion.SameUnitMaxLimitAliens) && NewCommonTemplate.bIsAlien)
-						)
-					{
-						`LWDiversityTrace("Condition failed for PodSize" @Podsize);
-						Tries++;
-						break;
-					}
-					else
-					{
-						`LWDiversityTrace("Setting Satisfactory to True; Tries:" @Tries);
-						Satisfactory = true;
-					}
-				}
-				
-			}
-
-		} //END WHILE LOOP
-
-		//FINALLY LOG THE RESULTS
-		`LWTrace("Attempted to edit Encounter to add more enemy diversity! Satisfactory:" @ satisfactory);
-
-		// Failsafe - redo it and ignore max characters per group to at least get themed pods.
-		// Simplified logic, at this point everything should have passed the various safety checks.
-		if(!Satisfactory)
-		{
-			`LWTrace("One last round ignoring Max characters per group setting. Somebody add more followers to the pod leader to fix this");
-			foreach SpawnInfo.SelectedCharacterTemplateNames(CharacterTemplateName, idx)
-			{
-				if (idx <= 1
-					|| (SpawnInfo.SelectedCharacterTemplateNames[idx] != FirstFollowerName)
-					|| CurrentCharacterTemplate.bIsTurret)
-				{
-					continue;
-				}
-
-				SpawnInfo.SelectedCharacterTemplateNames[idx] = SelectRandomPodFollower_Improved(TestSpawnInfo, LeaderCharacterTemplate.SupportedFollowers, ForceLevel, FollowerSpawnList, bIsRNF, true);
-
-			}
-		}
-
-		foreach SpawnInfo.SelectedCharacterTemplateNames (CharacterTemplateName, idx)
-		{
-			`LWTrace("Character[" $ idx $ "] = " $ CharacterTemplateName);
-		}
-
-	}
-	else
+	if (RerollSlots.Length == 0)
 	{
 		`LWTrace("No changes needed to pod.");
+		return;
 	}
-	return;
+
+	bNerfFrost = default.bNerfFrostLegion && MissionState.TacticalGameplayTags.Find('SITREP_FrostPurge') == INDEX_NONE;
+
+	// The units we're keeping still count toward MaxCharactersPerGroup for the rerolled ones
+	// WARNING: These pods don't have any of the other info set. DO NOT write them back to SpawnInfo (this is the Output)
+	for (idx = 0; idx < SpawnInfo.SelectedCharacterTemplateNames.Length; idx++)
+	{
+		if (RerollSlots.Find(idx) == INDEX_NONE)
+		{
+			KeptSpawnInfo.SelectedCharacterTemplateNames.AddItem(SpawnInfo.SelectedCharacterTemplateNames[idx]);
+		}
+	}
+
+	// Re-roll the followers until the pod is diverse enough
+	for (Tries = 0; Tries < 16 && !Satisfactory; Tries++)
+	{
+		TestSpawnInfo.SelectedCharacterTemplateNames = KeptSpawnInfo.SelectedCharacterTemplateNames;
+
+		for (k = 0; k < RerollSlots.Length; k++)
+		{
+			CharacterTemplateName = SelectRandomPodFollower_Improved(TestSpawnInfo, LeaderCharacterTemplate.SupportedFollowers, ForceLevel, FollowerSpawnList, bIsRNF, false, FallbackUnits[k]);
+
+			// 50% chance to reroll frost legion, FRAND IS A VALUE BETWEEN 1.00 AND 0.00
+			if (bNerfFrost && IsFrostLegionUnit(CharacterTemplateName) && `SYNC_FRAND_STATIC() < 0.5)
+			{
+				`LWDiversityTrace("Nerfing Frost Legion roll succeeded");
+				for (numAttempts = 0; numAttempts < 12 && IsFrostLegionUnit(CharacterTemplateName); numAttempts++)
+				{
+					CharacterTemplateName = SelectRandomPodFollower_Improved(TestSpawnInfo, LeaderCharacterTemplate.SupportedFollowers, ForceLevel, FollowerSpawnList, bIsRNF, false, FallbackUnits[k]);
+				}
+			}
+
+			SpawnInfo.SelectedCharacterTemplateNames[RerollSlots[k]] = CharacterTemplateName;
+			TestSpawnInfo.SelectedCharacterTemplateNames.AddItem(CharacterTemplateName);
+			`LWDiversityTrace("Selected new follower for position" @RerollSlots[k] @":" @CharacterTemplateName);
+		}
+
+		Satisfactory = IsPodDiverseEnough(SpawnInfo.SelectedCharacterTemplateNames, RerollSlots);
+	}
+
+	//FINALLY LOG THE RESULTS
+	`LWTrace("Attempted to edit Encounter to add more enemy diversity! Satisfactory:" @ satisfactory @ "Tries:" @ Tries);
+
+	// Failsafe - redo it and ignore max characters per group to at least get themed pods.
+	// Simplified logic, at this point everything should have passed the various safety checks.
+	if(!Satisfactory)
+	{
+		`LWTrace("One last round ignoring Max characters per group setting. Somebody add more followers to the pod leader to fix this");
+		for (k = 0; k < RerollSlots.Length; k++)
+		{
+			SpawnInfo.SelectedCharacterTemplateNames[RerollSlots[k]] = SelectRandomPodFollower_Improved(KeptSpawnInfo, LeaderCharacterTemplate.SupportedFollowers, ForceLevel, FollowerSpawnList, bIsRNF, true, FallbackUnits[k]);
+		}
+	}
+
+	foreach SpawnInfo.SelectedCharacterTemplateNames (CharacterTemplateName, idx)
+	{
+		`LWTrace("Character[" $ idx $ "] = " $ CharacterTemplateName);
+	}
+}
+
+// Gets the range of slots in a pod that were picked at random, EndSlot being one past the last. The native code puts an encounter's
+// ForceSpawnTemplateNames in the first slots, and anything past MaxSpawnCount was added by another mod.
+static final function GetRandomFollowerSlots(name EncounterName, out int FirstSlot, out int EndSlot)
+{
+	local XComTacticalMissionManager MissionManager;
+	local int idx;
+
+	// Slot 0 is always the leader. If we don't know which units are fixed, don't treat any as random.
+	FirstSlot = 1;
+	EndSlot = 1;
+
+	MissionManager = `TACTICALMISSIONMGR;
+	idx = MissionManager.ConfigurableEncounters.Find('EncounterID', EncounterName);
+
+	if (idx != INDEX_NONE)
+	{
+		FirstSlot = Max(1, MissionManager.ConfigurableEncounters[idx].ForceSpawnTemplateNames.Length);
+		EndSlot = MissionManager.ConfigurableEncounters[idx].MaxSpawnCount;
+	}
+}
+
+// Whether a unit exists and is allowed to appear as a follower yet
+static final function bool IsValidPodFollower(name UnitName, XComGameState_HeadquartersXCom XCOMHQ, bool bIsRNF)
+{
+	local X2CharacterTemplate CharacterTemplate;
+
+	CharacterTemplate = class'X2CharacterTemplateManager'.static.GetCharacterTemplateManager().FindCharacterTemplate(UnitName);
+
+	if (CharacterTemplate == none)
+		return false;
+
+	// Plot gating
+	if (UnitName == 'Cyberus' && XCOMHQ.GetObjectiveStatus('T1_M2_S3_SKULLJACKCaptain') != eObjectiveState_Completed)
+		return false;
+
+	if (UnitName == 'AdvPsiWitchM3' && XCOMHQ.GetObjectiveStatus('T1_M5_SKULLJACKCodex') != eObjectiveState_Completed)
+		return false;
+
+	if (!XCOMHQ.MeetsObjectiveRequirements(CharacterTemplate.SpawnRequirements.RequiredObjectives))
+		return false;
+
+	// Ban certain enemies from RNF pods.
+	return !bIsRNF || default.NoReinforcementEnemies.Find(UnitName) == INDEX_NONE;
+}
+
+// Whether a valid, randomly picked follower should stay in the pod. KeptUnits are the units in the pod that are already staying.
+static final function bool MustKeepPodFollower(name UnitName, array<name> KeptUnits, XComGameState_MissionSite MissionState, XComGameState_HeadquartersXCom XCOMHQ, bool bIsRNF)
+{
+	local X2CharacterTemplate CharacterTemplate;
+
+	CharacterTemplate = class'X2CharacterTemplateManager'.static.GetCharacterTemplateManager().FindCharacterTemplate(UnitName);
+
+	if (CharacterTemplate.bIsTurret)
+		return true;
+
+	// Keep one unit that the current objective needs, if the mission doesn't have one yet. The native code can fill the whole pod with them,
+	// so the rest get rerolled. Reinforcements don't need them.
+	return !bIsRNF
+		&& DoesMissionNeedGroup(CharacterTemplate.CharacterGroupName, MissionState, XCOMHQ)
+		&& !HasUnitFromGroup(KeptUnits, CharacterTemplate.CharacterGroupName);
+}
+
+// Whether we still have to add a unit from this group to the mission for the current objective
+// Gives us more granular control over officers/codices than blanket allow/remove all
+static final function bool DoesMissionNeedGroup(name GroupName, XComGameState_MissionSite MissionState, XComGameState_HeadquartersXCom XCOMHQ)
+{
+	return XCOMHQ.RequiredSpawnGroups.Find(GroupName) != INDEX_NONE
+		&& RollForRequiredGroup(GroupName, MissionState.ObjectID)
+		&& !IsGroupOnMission(GroupName, MissionState);
+}
+
+// Whether a mission is one of those that get a unit needed for the current objective. This is called for every pod and has to give the
+// same answer each time, so scramble the mission's ID instead of using a random number.
+static final function bool RollForRequiredGroup(name GroupName, int MissionID)
+{
+	local int Chance;
+
+	switch (GroupName)
+	{
+		case 'AdventCaptain':
+			Chance = default.OBJECTIVE_CAPTAIN_CHANCE;
+			break;
+		case 'Cyberus':
+			Chance = default.OBJECTIVE_CODEX_CHANCE;
+			break;
+		default:
+			return true;
+	}
+	// Yeah this is AI, but random enough and avoids calling the actual rand function a bunch. 
+	return (((MissionID * 1103515245 + 12345) >>> 16) & 0x7FFF) % 100 < Chance;
+}
+
+// Picks the leader for a pod when the current objective needs certain units (RequiredSpawnGroups, for skulljacking a captain or a Codex).
+// On missions that get one, the first pod that can be led by one is. Otherwise they only show up as often as their spawn weights say. The native code forces one
+// for every different unit in the group instead, such as each tier of captain, and its Codex leaders always get swapped out.
+static final function name SelectRequiredPodLeader(PodSpawnInfo SpawnInfo, XComGameState_MissionSite MissionState, int ForceLevel, out array<SpawnDistributionListEntry> LeaderSpawnList, XComGameState_HeadquartersXCom XCOMHQ)
+{
+	local X2CharacterTemplateManager TemplateManager;
+	local X2CharacterTemplate CharacterTemplate;
+	local array<SpawnDistributionListEntry> RequiredSpawnList;
+	local SpawnDistributionListEntry SpawnEntry;
+	local name LeaderName, NewLeaderName;
+
+	LeaderName = SpawnInfo.SelectedCharacterTemplateNames[0];
+
+	if (XCOMHQ.RequiredSpawnGroups.Length == 0)
+		return LeaderName;
+
+	TemplateManager = class'X2CharacterTemplateManager'.static.GetCharacterTemplateManager();
+	CharacterTemplate = TemplateManager.FindCharacterTemplate(LeaderName);
+
+	if (CharacterTemplate != none && XCOMHQ.RequiredSpawnGroups.Find(CharacterTemplate.CharacterGroupName) != INDEX_NONE)
+	{
+		// The native code's Codex leaders have already been swapped out, so this one was picked at its normal weight
+		if (LeaderName == 'Cyberus' || DoesMissionNeedGroup(CharacterTemplate.CharacterGroupName, MissionState, XCOMHQ))
+			return LeaderName;
+
+		// This can still pick another one, but only at its normal weight
+		NewLeaderName = SelectNewPodLeader(SpawnInfo, ForceLevel, LeaderSpawnList);
+		`LWDiversityTrace("Mission doesn't need a" @ CharacterTemplate.CharacterGroupName $ ", swapping leader" @ LeaderName @ "for" @ NewLeaderName);
+		return NewLeaderName;
+	}
+
+	foreach LeaderSpawnList(SpawnEntry)
+	{
+		if (ForceLevel < SpawnEntry.MinForceLevel || ForceLevel > SpawnEntry.MaxForceLevel || SpawnEntry.SpawnWeight <= 0.0)
+			continue;
+
+		CharacterTemplate = TemplateManager.FindCharacterTemplate(SpawnEntry.Template);
+		if (CharacterTemplate != none
+			&& DoesMissionNeedGroup(CharacterTemplate.CharacterGroupName, MissionState, XCOMHQ)
+			&& IsValidPodFollower(SpawnEntry.Template, XCOMHQ, false))
+		{
+			RequiredSpawnList.AddItem(SpawnEntry);
+		}
+	}
+
+	if (RequiredSpawnList.Length == 0)
+		return LeaderName;
+
+	// This returns a captain if none of the units can be used, so make sure we got one that was in the list
+	NewLeaderName = SelectNewPodLeader(SpawnInfo, ForceLevel, RequiredSpawnList);
+	if (RequiredSpawnList.Find('Template', NewLeaderName) == INDEX_NONE)
+		return LeaderName;
+
+	`LWDiversityTrace("Swapping leader" @ LeaderName @ "for" @ NewLeaderName @ "needed by the current objective");
+	return NewLeaderName;
+}
+
+// Whether the encounter specifies its leader. Also true if we don't know.
+static final function bool HasFixedLeader(name EncounterName)
+{
+	local XComTacticalMissionManager MissionManager;
+	local int idx;
+
+	MissionManager = `TACTICALMISSIONMGR;
+	idx = MissionManager.ConfigurableEncounters.Find('EncounterID', EncounterName);
+
+	return idx == INDEX_NONE || MissionManager.ConfigurableEncounters[idx].ForceSpawnTemplateNames.Length > 0;
+}
+
+// Whether any of the mission's earlier pods have a unit from this group. Pods are added to the mission after PostEncounterCreation is done with them.
+static final function bool IsGroupOnMission(name GroupName, XComGameState_MissionSite MissionState)
+{
+	local int idx;
+
+	for (idx = 0; idx < MissionState.SelectedMissionData.SelectedEncounters.Length; idx++)
+	{
+		if (HasUnitFromGroup(MissionState.SelectedMissionData.SelectedEncounters[idx].EncounterSpawnInfo.SelectedCharacterTemplateNames, GroupName))
+			return true;
+	}
+
+	return false;
+}
+
+static final function bool HasUnitFromGroup(array<name> UnitNames, name GroupName)
+{
+	local X2CharacterTemplateManager TemplateManager;
+	local X2CharacterTemplate CharacterTemplate;
+	local int idx;
+
+	TemplateManager = class'X2CharacterTemplateManager'.static.GetCharacterTemplateManager();
+
+	for (idx = 0; idx < UnitNames.Length; idx++)
+	{
+		CharacterTemplate = TemplateManager.FindCharacterTemplate(UnitNames[idx]);
+		if (CharacterTemplate != none && CharacterTemplate.CharacterGroupName == GroupName)
+			return true;
+	}
+
+	return false;
+}
+
+static final function bool IsFrostLegionUnit(name UnitName)
+{
+	return InStr(UnitName, "FROST",, true) != INDEX_NONE || InStr(UnitName, "CRYO",, true) != INDEX_NONE;
+}
+
+// Checks a pod against the PodSizeConversions limits on how many of the same unit it can have
+static final function bool IsPodDiverseEnough(array<name> UnitNames, array<int> RerollSlots)
+{
+	local PodSizeConversion PodConversion;
+	local X2CharacterTemplate CommonTemplate;
+	local name CommonUnit;
+	local int NumCommonUnits, i;
+	local bool bCanReroll;
+
+	//skip? chryssie pods
+	if (UnitNames[0] == 'Chryssalid' || UnitNames[0] == 'ChryssalidSoldier' || UnitNames[0] == 'HiveQueen')
+		return true;
+
+	CommonUnit = FindMostCommonMember(UnitNames);
+	NumCommonUnits = CountMembers(CommonUnit, UnitNames);
+
+	// Rolling again can't help if all of them are units we're keeping
+	for (i = 0; i < RerollSlots.Length; i++)
+	{
+		if (UnitNames[RerollSlots[i]] == CommonUnit)
+		{
+			bCanReroll = true;
+			break;
+		}
+	}
+
+	if (!bCanReroll)
+		return true;
+
+	CommonTemplate = class'X2CharacterTemplateManager'.static.GetCharacterTemplateManager().FindCharacterTemplate(CommonUnit);
+
+	foreach default.PodSizeConversions(PodConversion)
+	{
+		if (UnitNames.Length == PodConversion.PodSize || PodConversion.PodSize == -1)
+		{
+			if (NumCommonUnits > PodConversion.SameUnitMaxLimit
+				|| (NumCommonUnits > PodConversion.SameUnitMaxLimitAliens && CommonTemplate.bIsAlien))
+			{
+				`LWDiversityTrace("Condition failed for PodSize" @UnitNames.Length);
+				return false;
+			}
+		}
+	}
+
+	return true;
 }
 
 static function GetLeaderSpawnDistributionList(name EncounterName, XComGameState_MissionSite MissionState, int ForceLevel, out array<SpawnDistributionListEntry> SpawnList,out array<name> GoodUnits, out array<name> BadUnits )
@@ -2903,7 +2963,7 @@ static function name SelectRandomPodFollower(PodSpawnInfo SpawnInfo, array<name>
 }
 
 // improved version that doesn't have nested loops
-static final function name SelectRandomPodFollower_Improved(PodSpawnInfo SpawnInfo, array<name> SupportedFollowers, int ForceLevel, out array<SpawnDistributionListEntry> SpawnList, optional bool bReinforcement, optional bool bIgnoreMaxPerGroup = false)
+static final function name SelectRandomPodFollower_Improved(PodSpawnInfo SpawnInfo, array<name> SupportedFollowers, int ForceLevel, out array<SpawnDistributionListEntry> SpawnList, optional bool bReinforcement, optional bool bIgnoreMaxPerGroup = false, optional name FallbackUnit = 'AdvTrooperM1')
 {
 //	local X2CharacterTemplateManager CharacterTemplateMgr;
 //	local X2CharacterTemplate CharacterTemplate;
@@ -2989,8 +3049,8 @@ static final function name SelectRandomPodFollower_Improved(PodSpawnInfo SpawnIn
 	//failsafe
 	if (PossibleChars.length == 0)
 	{
-		`LWTrace("Select new Follower Failed, returning M1 Trooper");
-		return 'AdvTrooperM1';
+		`LWTrace("Select new Follower Failed, returning" @ FallbackUnit);
+		return FallbackUnit;
 	}
 
 	// roll a unit
